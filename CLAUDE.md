@@ -1,6 +1,6 @@
 # CNMod_v1
 
-A Minecraft mod built with Fabric. This file gives Claude the context needed to work on it.
+A client-side Fabric mod for Hypixel SkyBlock. It runs only on the player's client; it must not require anything on the server. This file gives Claude the context needed to work on it.
 
 ## Standing instruction
 
@@ -8,7 +8,7 @@ Whenever you add something to the mod that requires context to understand (a new
 
 ## Current state
 
-The project is still the unmodified Fabric example template. Nothing mod-specific has been written yet. Placeholders that should be renamed when the real mod takes shape:
+The project is still the Fabric example template plus one temporary test feature (see "Mod features and design notes"). Placeholders that should be renamed when the real mod takes shape:
 
 - Mod ID `template-mod` (in `settings.gradle.kts`, `build.gradle.kts`, `fabric.mod.json`, `TemplateMod.MOD_ID`, the mixin config file names and the `assets/template-mod/` folder)
 - Java package `com.example` and Gradle `group=com.example`
@@ -50,6 +50,16 @@ The project uses split environment source sets, so code is divided by where it r
 - Use `TemplateMod.LOGGER` for logging.
 - Prefer Fabric API hooks and events over mixins where one exists.
 
+- Anything experimental is marked with the word `TEMPORARY` in a comment or Javadoc so it can be found (search for `TEMPORARY`) and deleted later.
+- Minecraft 26.2 API names differ from older tutorials. Confirmed from the Fabric docs: client commands use `ClientCommands.literal(...)` (not `ClientCommandManager`), and screens are opened with `Minecraft.getInstance().gui.setScreen(...)`. Check https://docs.fabricmc.net/26.2/ before assuming a name from memory.
+- The Claude cloud workspace cannot download Gradle (`services.gradle.org` is blocked), so code written there cannot be compiled. Compile errors may only show up in CI or locally; build locally with `./gradlew build` after changes made there.
+
 ## Mod features and design notes
 
-Nothing yet. Add a subsection here for each feature as it is built.
+### TEMPORARY: `/CNM` test command and screen
+
+Delete when no longer needed: `TempCnmCommand.java`, `TempTestScreen.java` (both in `src/client/java/com/example/client/`), and the `TempCnmCommand.register()` line in `TemplateModClient`.
+
+- `/CNM` (and lowercase `/cnm`; Brigadier literals are case-sensitive, so both are registered) is a client-side command: it is handled locally and never sent to the server.
+- It opens `TempTestScreen`, a screen with one button that logs a message and changes its own label to "Clicked!". It only exists to prove that commands and screens work.
+- The command sets a flag and the screen opens on the next client tick (`END_CLIENT_TICK`), not inside the command callback. Reason: running a command closes the chat screen right afterwards, which would close a screen opened from within the callback.
