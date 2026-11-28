@@ -1,0 +1,10 @@
+{
+	"key.category.template-mod.main": "CNMod",
+	"key.template-mod.settings": "Open settings",
+	"key.template-mod.set_a_look": "Set point A (block you look at)",
+	"key.template-mod.set_b_look": "Set point B (block you look at)",
+	"key.template-mod.set_a_here": "Set point A (block you stand on)",
+	"key.template-mod.set_b_here": "Set point B (block you stand on)",
+	"key.template-mod.plan": "Plan route",
+	"key.template-mod.clear": "Clear route"
+}

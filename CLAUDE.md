@@ -8,7 +8,7 @@ Whenever you add something to the mod that requires context to understand (a new
 
 ## Current state
 
-The project is still the Fabric example template plus one temporary test feature and the first real feature, the etherwarp route planner (see "Mod features and design notes"). The planner's commands and maths are written but have never been compiled against Minecraft or run in game. Placeholders that should be renamed when the real mod takes shape:
+The project is still the Fabric example template plus the first real feature: the etherwarp route planner with its settings screen, key bindings and in-world overlay (see "Mod features and design notes"). The planner maths and the overlay geometry are tested with plain `javac`. Everything that talks to Minecraft or Fabric (commands, key bindings, settings screen, world drawing) has never been compiled against the real game or run in game: the Claude workspace cannot download Gradle. Expect compile errors on the first real build and fix them from the compiler output. Placeholders that should be renamed when the real mod takes shape:
 
 - Mod ID `template-mod` (in `settings.gradle.kts`, `build.gradle.kts`, `fabric.mod.json`, `TemplateMod.MOD_ID`, the mixin config file names and the `assets/template-mod/` folder)
 - Java package `com.example` and Gradle `group=com.example`
@@ -52,17 +52,29 @@ The project uses split environment source sets, so code is divided by where it r
 
 - Anything experimental is marked with the word `TEMPORARY` in a comment or Javadoc so it can be found (search for `TEMPORARY`) and deleted later.
 - Minecraft 26.2 API names differ from older tutorials. Confirmed from the Fabric docs: client commands use `ClientCommands.literal(...)` (not `ClientCommandManager`), and screens are opened with `Minecraft.getInstance().gui.setScreen(...)`. Check https://docs.fabricmc.net/26.2/ before assuming a name from memory.
-- The Claude cloud workspace cannot download Gradle (`services.gradle.org` is blocked), so code written there cannot be compiled. Compile errors may only show up in CI or locally; build locally with `./gradlew build` after changes made there.
+- The Claude cloud workspace cannot download Gradle (`services.gradle.org` is blocked), so code written there cannot be compiled. Compile errors may only show up in CI or locally; build locally with `./gradlew build` after changes made there. A cheap partial check that does work there: compile all the mod code against small hand-written stub classes for the Minecraft and Fabric types used (catches typos, missing imports and wrong calls between the mod's own classes, but cannot prove the real API names are right).
+- EVERY function the player can trigger (a command, an action, a toggle) must be registered with `CnmFunctions.register(id, label, action)` so it gets a key binding in the settings screen, and its id must be added to `src/client/resources/assets/template-mod/lang/en_us.json` as `key.template-mod.<id>`. The settings screen lists whatever is registered, so nothing else is needed for the binding row.
+- Anything that changes what the overlay shows does so by changing `RouteState` (or the state of a future feature); the overlay rebuilds itself when that state changes.
 
 ## Mod features and design notes
 
-### TEMPORARY: `/CNM` test command and screen
+### Settings screen and key bindings (`src/client/java/com/example/client/settings/`)
 
-Delete when no longer needed: `TempCnmCommand.java`, `TempTestScreen.java` (both in `src/client/java/com/example/client/`), and the `TempCnmCommand.register()` line in `TemplateModClient`.
+- `/cnm` (and `/CNM`; Brigadier literals are case-sensitive, so both are registered) with nothing after it opens `SettingsScreen`. It is a client-side command: handled locally, never sent to the server. (This replaced the earlier TEMPORARY test screen, which was deleted.)
+- `CnmFunctions` is the registry of everything the player can trigger. `register(id, label, action)` creates a normal Minecraft `KeyMapping` (so it also shows in Options > Controls and is saved in options.txt by the game), starts unbound, and `init()` runs the action each tick the key was pressed.
+- `SettingsScreen` shows one button per registered function; click it, then press a key. Escape cancels, Delete or Backspace unbinds. A key already used by another mod function is refused (`CnmFunctions.findOtherUsing`), so two functions cannot share a key from here. If a clash exists anyway (changed in Options > Controls) the row shows `[CONFLICT]`. Only keyboard keys can be bound, not mouse buttons.
+- `SettingsCommand` opens the screen on the next client tick, not inside the command callback. Reason: running a command closes the chat screen right afterwards, which would close a screen opened from within the callback. It also registers the "Open settings" function.
+- Interpretation note: the player asked that "two binds are the same" be handled; this was read as "never allow two functions to have the same key". If they meant something else, ask.
 
-- `/CNM` (and lowercase `/cnm`; Brigadier literals are case-sensitive, so both are registered) is a client-side command: it is handled locally and never sent to the server.
-- It opens `TempTestScreen`, a screen with one button that logs a message and changes its own label to "Clicked!". It only exists to prove that commands and screens work.
-- The command sets a flag and the screen opens on the next client tick (`END_CLIENT_TICK`), not inside the command callback. Reason: running a command closes the chat screen right afterwards, which would close a screen opened from within the callback.
+### Route overlay (`src/client/java/com/example/client/overlay/`)
+
+What is drawn (client side only, through walls): a green outline on point A and a red one on point B as soon as each is set; after `/cnm plan`, yellow outlines on the blocks to place (the nodes between A and B) and a cyan straight line from the centre of A to the centre of B. Only the fewest-hops plan is drawn, not the alternative. The line is the straight A to B line, NOT the exact aiming rays (those are tilted slightly down, see the geometry notes below).
+
+- `WireModel` and `OverlayGeometry`: pure geometry, no Minecraft imports, tested by `dev/OverlayCheck.java`. A "wire" is a thin solid prism built from quads, and every quad is written in both windings so it shows whichever way the pipeline culls. Reason: the filled-quad pipeline is the only world-drawing path confirmed from the Fabric 26.2 docs (a line pipeline would need uniforms the docs do not cover).
+- `OverlayRenderer`: the Minecraft side. Follows the Fabric 26.2 docs page "Rendering in the World": a custom `RenderPipeline` based on `RenderPipelines.DEBUG_FILLED_SNIPPET` with the depth state removed (so it shows through walls), a `StagedVertexBuffer`, and two phases: `LevelExtractionEvents.END_EXTRACTION` copies `RouteState` into an immutable vertex array (rebuilt only when the points or plans change), `LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN` writes it into the buffer and draws it.
+- Deviation from the docs: the docs free the buffer from a mixin on `GameRenderer#close`. Here it is freed from `ClientLifecycleEvents.CLIENT_STOPPING`, which needs no mixin. If the buffer ever shows up as leaked at shutdown, switch to the docs' mixin.
+- `MAX_VERTICES` (30 000) is a guess at what the fixed-size staged buffer can hold (`RenderType.SMALL_BUFFER_SIZE`); a normal route needs under 10 000. If the overlay disappears for very long routes, look there.
+- Block outlines are slightly larger than the block and 0.06 thick in total, so they never z-fight with the block faces.
 
 ### Etherwarp route planner (`src/client/java/com/example/client/etherwarp/`)
 
@@ -75,12 +87,14 @@ Player's rules for the planner (do not change without asking):
 - Mining is cheap for the player (hundreds of blocks in seconds), so do NOT optimise routes for fewer blocks to mine.
 
 Files:
-- `Pos`, `EtherwarpPlan`, `EtherwarpConstants`: plain data and tunable numbers. No Minecraft imports in the planner package except `EtherwarpCommands`, so the planner can be compiled and tested with plain `javac`.
+- `Pos`, `EtherwarpPlan`, `EtherwarpConstants`: plain data and tunable numbers. `Pos`, `EtherwarpPlan`, `EtherwarpConstants` and `EtherwarpPlanner` have no Minecraft imports, so they can be compiled and tested with plain `javac`. The other classes in the package (`RouteActions`, `EtherwarpCommands`, `EtherwarpFunctions`) talk to Minecraft.
 - `EtherwarpPlanner`: the maths (see below). `plans(a, b)` returns the fewest-hops plan, then the best plan with more hops.
-- `EtherwarpCommands`: chat commands, merged into the same `/CNM` and `/cnm` literal that `TempCnmCommand` uses (Brigadier merges same-named literals), so deleting the temporary command does not affect these.
-- `RouteState`: the current points and plans. The planned in-world overlay should read from here.
+- `RouteActions`: everything the planner can do (set a point, plan, clear). Chat commands and key bindings both call these, so they behave identically. Each action takes a feedback callback: commands pass their command source, key bindings pass `RouteActions::chat`.
+- `EtherwarpCommands`: the chat subcommands, merged into the same `/CNM` and `/cnm` literal that `SettingsCommand` registers (Brigadier merges same-named literals).
+- `EtherwarpFunctions`: registers the planner's functions with `CnmFunctions` so each gets a key binding in the settings screen. Add every new planner function here.
+- `RouteState`: the current points and plans. The overlay reads from here.
 
-Commands: `/cnm a` and `/cnm b` set the end blocks (looked-at block up to 300 blocks away, `here` = block under your feet, or `x y z`); `/cnm plan` plans on a background thread and prints the result to chat; `/cnm clear` resets.
+Commands (each also exists as a bindable function, see the settings screen): `/cnm a` and `/cnm b` set the end blocks (looked-at block up to 300 blocks away, `here` = block under your feet, or `x y z`); `/cnm plan` plans on a background thread and prints the result to chat; `/cnm clear` resets. Setting a point clears the old plan, so the yellow nodes and the line disappear until `/cnm plan` is run again.
 
 How the geometry works (the non-obvious part):
 - An etherwarp casts a ray from the eye along the view direction; the first solid block it enters (within range) is the target; the player lands at the centre of the top of that block. The eye is then `1 + SNEAK_EYE_HEIGHT` above the node's bottom face.
@@ -94,17 +108,18 @@ Unverified assumptions (check in game, change in `EtherwarpConstants`):
 - `SNEAK_EYE_HEIGHT = 1.54` is the 1.8.9 sneaking eye height (Hypixel's server is 1.8-based). Modern clients show about 1.27. If a hop lands on the wrong block, try 1.27 first.
 - The range is measured from the eye to where the ray ENTERS the target block.
 - The player lands at the block centre and the view angle is kept after the warp.
-- The Minecraft 26.2 calls in `EtherwarpCommands` are from the Fabric docs and memory and were never compiled: `Entity.pick(double, float, boolean)`, `ClientCommands.argument`, `FabricClientCommandSource`, and the package of `ClientCommands`. If the build fails, look there first.
+- Minecraft 26.2 and Fabric calls that were taken from the Fabric docs or from memory and never compiled (look here first if the build fails): `Entity.pick(double, float, boolean)`, `ClientCommands.argument`, the package of `ClientCommands` and `FabricClientCommandSource`; `Minecraft.gui.getChat().addMessage(Component)` (used by `RouteActions.chat`); the package `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper`; `net.minecraft.client.input.KeyEvent` with `key()`, and `Screen.keyPressed(KeyEvent)`; `Options.setKey(KeyMapping, InputConstants.Key)`, `KeyMapping.resetMapping()`, `KeyMapping.isUnbound()`, `saveString()`, `matches(KeyEvent)`, `getTranslatedKeyMessage()`; and in `OverlayRenderer` the constructor and member names of `StagedVertexBuffer` and its `Draw` and `ExecuteInfo` types, `RenderPipelines.register`, and the `RenderPass` calls (all described from the docs page, not copied).
 
 Not done yet:
-- The in-world overlay (drawing node boxes and the blocks to clear). In 26.2 world drawing needs a custom `RenderPipeline` plus a mixin to free the buffer (`LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN`, `LevelExtractionEvents.END_EXTRACTION`; see https://docs.fabricmc.net/26.2/develop/rendering/world and the reference `CustomRenderPipeline.java` in the fabric-docs repo). It was not written blind.
+- Drawing the exact aiming rays of each hop (eye to node), and the blocks that must be cleared (`EtherwarpPlan.corridor`) in the overlay. The data exists; only the line drawn today is A to B.
 - Live yaw/pitch HUD against the target angle.
 - Saving routes.
 
-Testing the planner (no Minecraft needed, works even where Gradle cannot download):
+Testing the planner and the overlay geometry (no Minecraft needed, works even where Gradle cannot download):
 ```
 mkdir -p /tmp/out
-javac -d /tmp/out src/client/java/com/example/client/etherwarp/{Pos,EtherwarpConstants,EtherwarpPlan,EtherwarpPlanner}.java dev/PlannerCheck.java
+javac -d /tmp/out src/client/java/com/example/client/etherwarp/{Pos,EtherwarpConstants,EtherwarpPlan,EtherwarpPlanner}.java src/client/java/com/example/client/overlay/{WireModel,OverlayGeometry}.java dev/PlannerCheck.java dev/OverlayCheck.java
 java -cp /tmp/out PlannerCheck
+java -cp /tmp/out OverlayCheck
 ```
-`dev/PlannerCheck.java` verifies every hop with a different algorithm (ray against box, with only the placed nodes solid) and must print `ALL OK`. Re-run it after changing the planner or any constant. A full plan search takes about 1 to 6 seconds on 2 cores for 300 to 400 blocks, which is why `/cnm plan` runs off the game thread.
+`dev/PlannerCheck.java` verifies every hop with a different algorithm (ray against box, with only the placed nodes solid). `dev/OverlayCheck.java` verifies vertex counts, that every quad is planar, and that the A to B line is a straight square prism along the right axis (including vertical lines). Both must print `ALL OK`. Re-run them after changing the planner, the overlay geometry or any constant. A full plan search takes about 1 to 6 seconds on 2 cores for 300 to 400 blocks, which is why planning runs off the game thread.
