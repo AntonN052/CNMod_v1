@@ -155,10 +155,13 @@ public class OverlayCheck {
 		expect(OverlayGeometry.build(null, b, List.of()).vertexCount() == outline, "only B set: one outline");
 		expect(OverlayGeometry.build(a, b, List.of()).vertexCount() == 2 * outline, "A and B set, no plan: two outlines, no line");
 		EtherwarpPlan plan = fakePlan(a, new Pos(50, 103, 33), new Pos(100, 106, 66), b);
-		expect(OverlayGeometry.build(a, b, List.of(plan)).vertexCount() == 2 * outline + 2 * outline + 48,
-				"A, B and a plan with 2 nodes between: 4 outlines plus the line");
+		// One line of sight per warp: 3 warps (4 nodes) give 3 lines, 1 warp gives 1 line.
+		expect(OverlayGeometry.build(a, b, List.of(plan)).vertexCount() == 2 * outline + 2 * outline + 3 * 48,
+				"A, B and a plan with 2 nodes between: 4 outlines plus one line per warp (3)");
 		expect(OverlayGeometry.build(a, b, List.of(fakePlan(a, b))).vertexCount() == 2 * outline + 48,
-				"one-hop plan: no extra nodes, only the line");
+				"one-hop plan: no extra nodes, one line");
+		expect(OverlayGeometry.build(a, b, List.of(), List.of(new Pos(1, 2, 3), new Pos(4, 5, 6))).vertexCount() == 4 * outline,
+				"two waypoints plus A and B: four outlines");
 
 		System.out.println(failures == 0 ? "ALL OK" : failures + " FAILURE(S)");
 		System.exit(failures == 0 ? 0 : 1);

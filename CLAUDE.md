@@ -8,7 +8,7 @@ Whenever you add something to the mod that requires context to understand (a new
 
 ## Current state
 
-The project is still the Fabric example template plus the first real feature: the etherwarp route planner with its settings screen, key bindings and in-world overlay (see "Mod features and design notes"). The planner maths and the overlay geometry are tested with plain `javac`. Everything that talks to Minecraft or Fabric (commands, key bindings, settings screen, world drawing) has never been compiled against the real game or run in game: the Claude workspace cannot download Gradle. Expect compile errors on the first real build and fix them from the compiler output. Placeholders that should be renamed when the real mod takes shape:
+The project is still the Fabric example template plus the first real feature: the etherwarp route planner with its settings screen, key bindings and in-world overlay (see "Mod features and design notes"). The pure logic (planner, overlay geometry, blocklist, route shifting, obstacle check) is tested with plain `javac`. The whole mod compiles: the GitHub Actions build passed on commit `e1e2d45` (the user's `fix` commits). Claude has never run the mod in the game, so behaviour in game is only as verified as the user's own testing; Claude's workspace cannot download Gradle, so Claude cannot build or run it. Placeholders that should be renamed when the real mod takes shape:
 
 - Mod ID `template-mod` (in `settings.gradle.kts`, `build.gradle.kts`, `fabric.mod.json`, `TemplateMod.MOD_ID`, the mixin config file names and the `assets/template-mod/` folder)
 - Java package `com.example` and Gradle `group=com.example`
@@ -48,7 +48,8 @@ The project uses split environment source sets, so code is divided by where it r
 - Mixins: each mixin class must be listed in its config JSON (`<mod-id>.mixins.json` for common, `<mod-id>.client.mixins.json` for client-only). Configs use `defaultRequire: 1`, so an injection that fails to apply crashes at startup rather than silently doing nothing.
 - Use `TemplateMod.id("path")` to build namespaced identifiers (`net.minecraft.resources.Identifier`) for this mod.
 - Use `TemplateMod.LOGGER` for logging.
-- Prefer Fabric API hooks and events over mixins where one exists.
+- Prefer Fabric API hooks and events over mixins where one exists. The one mixin the mod needs is `EntityTurnMixin` (see "Camera lock"); `ExampleClientMixin` is still the template sample.
+- 26.2 names that were wrong in Claude's first drafts and fixed by compiling: chat messages are `Minecraft.getInstance().gui.hud.getChat().addPlayerMessage(message, null, null)` (there is no `gui.getChat()`), and a key mapping is rebound with `mapping.setKey(key)` (not `options.setKey`).
 
 - Anything experimental is marked with the word `TEMPORARY` in a comment or Javadoc so it can be found (search for `TEMPORARY`) and deleted later.
 - Minecraft 26.2 API names differ from older tutorials. Confirmed from the Fabric docs: client commands use `ClientCommands.literal(...)` (not `ClientCommandManager`), and screens are opened with `Minecraft.getInstance().gui.setScreen(...)`. Check https://docs.fabricmc.net/26.2/ before assuming a name from memory.
@@ -68,7 +69,7 @@ The project uses split environment source sets, so code is divided by where it r
 
 ### Route overlay (`src/client/java/com/example/client/overlay/`)
 
-What is drawn (client side only, through walls): a green outline on point A and a red one on point B as soon as each is set; after `/cnm plan`, yellow outlines on the blocks to place (the nodes between A and B) and a cyan straight line from the centre of A to the centre of B. Only the fewest-hops plan is drawn, not the alternative. The line is the straight A to B line, NOT the exact aiming rays (those are tilted slightly down, see the geometry notes below).
+What is drawn (client side only, through walls): a green outline on point A and a red one on point B as soon as each is set; after `/cnm plan`, yellow outlines on the blocks to place (the nodes between A and B) and one cyan line per warp showing the real line of sight (from the eye, standing on a node, along the fixed view angle to where the ray enters the next node; the lines tilt slightly down, see the geometry notes below). Jungle temple waypoints get magenta outlines (see "Jungle temple waypoints"). Only the fewest-hops plan is drawn, not the alternative.
 
 - `WireModel` and `OverlayGeometry`: pure geometry, no Minecraft imports, tested by `dev/OverlayCheck.java`. A "wire" is a thin solid prism built from quads, and every quad is written in both windings so it shows whichever way the pipeline culls. Reason: the filled-quad pipeline is the only world-drawing path confirmed from the Fabric 26.2 docs (a line pipeline would need uniforms the docs do not cover).
 - `OverlayRenderer`: the Minecraft side. Follows the Fabric 26.2 docs page "Rendering in the World": a custom `RenderPipeline` based on `RenderPipelines.DEBUG_FILLED_SNIPPET` with the depth state removed (so it shows through walls), a `StagedVertexBuffer`, and two phases: `LevelExtractionEvents.END_EXTRACTION` copies `RouteState` into an immutable vertex array (rebuilt only when the points or plans change), `LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN` writes it into the buffer and draws it.
@@ -94,7 +95,7 @@ Files:
 - `EtherwarpFunctions`: registers the planner's functions with `CnmFunctions` so each gets a key binding in the settings screen. Add every new planner function here.
 - `RouteState`: the current points and plans. The overlay reads from here.
 
-Commands (each also exists as a bindable function, see the settings screen): `/cnm a` and `/cnm b` set the end blocks (looked-at block up to 300 blocks away, `here` = block under your feet, or `x y z`); `/cnm plan` plans on a background thread and prints the result to chat; `/cnm clear` resets. Setting a point clears the old plan, so the yellow nodes and the line disappear until `/cnm plan` is run again.
+Commands (each also exists as a bindable function, see the settings screen): `/cnm a` and `/cnm b` set the end blocks (looked-at block up to 300 blocks away, `here` = block under your feet, or `x y z`); `/cnm plan` plans on a background thread and prints the result to chat; `/cnm clear` resets the current route (A, B and plan). Setting a point clears the old plan, so the yellow nodes and the lines disappear until `/cnm plan` is run again. More commands are described in the sections below: `/cnm save`, `/cnm CLEAR`, `/cnm unlock`, `/cnm jungle`, `/cnm jungle off`.
 
 How the geometry works (the non-obvious part):
 - An etherwarp casts a ray from the eye along the view direction; the first solid block it enters (within range) is the target; the player lands at the centre of the top of that block. The eye is then `1 + SNEAK_EYE_HEIGHT` above the node's bottom face.
@@ -108,18 +109,43 @@ Unverified assumptions (check in game, change in `EtherwarpConstants`):
 - `SNEAK_EYE_HEIGHT = 1.54` is the 1.8.9 sneaking eye height (Hypixel's server is 1.8-based). Modern clients show about 1.27. If a hop lands on the wrong block, try 1.27 first.
 - The range is measured from the eye to where the ray ENTERS the target block.
 - The player lands at the block centre and the view angle is kept after the warp.
-- Minecraft 26.2 and Fabric calls that were taken from the Fabric docs or from memory and never compiled (look here first if the build fails): `Entity.pick(double, float, boolean)`, `ClientCommands.argument`, the package of `ClientCommands` and `FabricClientCommandSource`; `Minecraft.gui.getChat().addMessage(Component)` (used by `RouteActions.chat`); the package `net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper`; `net.minecraft.client.input.KeyEvent` with `key()`, and `Screen.keyPressed(KeyEvent)`; `Options.setKey(KeyMapping, InputConstants.Key)`, `KeyMapping.resetMapping()`, `KeyMapping.isUnbound()`, `saveString()`, `matches(KeyEvent)`, `getTranslatedKeyMessage()`; and in `OverlayRenderer` the constructor and member names of `StagedVertexBuffer` and its `Draw` and `ExecuteInfo` types, `RenderPipelines.register`, and the `RenderPass` calls (all described from the docs page, not copied).
+- The overlay drawing (`OverlayRenderer`) was written from a description of the Fabric docs page and compiles, but Claude has not seen it render. If the outlines do not show in game, look there first.
 
 Not done yet:
-- Drawing the exact aiming rays of each hop (eye to node), and the blocks that must be cleared (`EtherwarpPlan.corridor`) in the overlay. The data exists; only the line drawn today is A to B.
-- Live yaw/pitch HUD against the target angle.
-- Saving routes.
+- Drawing the blocks that must be cleared (`EtherwarpPlan.corridor`) in the overlay. The data exists but is only counted in the chat message.
+- Live yaw/pitch HUD against the target angle (the aim sound is the current feedback).
+
+### Saved routes and the aim sound (`SavedRoutes`, `AimSound`)
+
+- `/cnm save` (also a bindable function) stores the planned route A, B, yaw, pitch and tolerance. Saving the same A to B again replaces the old entry. `/cnm CLEAR` (capital letters on purpose, Brigadier is case-sensitive, so it cannot be typed by accident) deletes ALL saved routes; it is deliberately NOT a key binding.
+- Stored in `config/cnmod_routes.txt`, one route per line: `ax ay az bx by bz yaw pitch tolerance`. Plain text on purpose, so it can be edited by hand. Loaded at start-up, rewritten on every save and clear; unreadable lines are skipped with a warning.
+- `AimSound` plays a note block sound when the player stands on the start block of a saved route (or of the route being planned right now) and looks along its angle within its tolerance (at least 0.05 degrees, since F3 shows one decimal). It plays once; it re-arms only after the aim has left twice the tolerance, so mouse jitter at the edge does not retrigger it. The check uses the angle between the real view direction and the planned one, so it is right at steep pitches too.
+
+### Camera lock (`RotationLock`, `mixin/EntityTurnMixin`)
+
+- When the aim sound plays, `AimSound` calls `RotationLock.engage`, and the camera stops following the mouse until the next right click (the use key, which is also what fires the etherwarp), `/cnm unlock`, the "Unlock camera" key binding, or leaving the world. A right click already held when the lock engages does not release it; only a new press does.
+- How: `EntityTurnMixin` cancels `Entity.turn(yRot, xRot)` (what mouse look calls) at HEAD, only for the local player and only while locked. Nothing rotates the camera or snaps it to an angle; it just stops moving. Reason it exists: the angle has a tolerance of often under 0.2 degrees, and drifting during the warp ruins it.
+- Caution (raised with the user, who kept it): this goes further than the "overlay only, no automation" rule set for the mod. It takes control of the camera at the moment the aim is right, which is close to aim assist, and Hypixel could treat it as one. Claude does not know Hypixel's stance. The aim sound and the overlay are information only; the lock is the part with ban risk. If this is ever questioned, `RotationLock.register()` and the mixin entry in `template-mod.client.mixins.json` are the two places to remove it (and `AimSound` calls `RotationLock.engage`).
+
+### Obstacle check and route search (`RouteSearch`, `RouteObstacles`, `ShiftCandidates`, `UnbreakableBlocks`)
+
+- Purpose: a line of sight through glass, prismarine, dirt-family or wood blocks cannot be mined quickly, so such a route is useless. After `/cnm plan` the planned line of sight is checked against the loaded world.
+- `UnbreakableBlocks.matches(registry name)` decides what counts: every glass block, every prismarine block, anything with `dirt` in the name plus `grass_block`, `podzol`, `mycelium`, and all wood products (logs, wood, planks, slabs, stairs, fences, gates, doors, trapdoors, signs, buttons, pressure plates, stripped versions, nether stems and hyphae, bamboo block and mosaic). Leaves, saplings and the bamboo plant do NOT count. Edit the lists there to change it.
+- `RouteObstacles.find(plan, isObstacle)` walks every warp's line (same line the overlay draws) in 0.05 block steps and reports obstacle blocks within 0.1 blocks of it, so a grazing ray is caught. The plan's own nodes are never reported. It takes the obstacle test as a predicate so it has no Minecraft dependency.
+- `RouteSearch.onPlanned` (game thread) decides what to do with the result: no obstacles: report normally; the fewest-warps plan is blocked but the extra-warp alternative is clear: show the alternative; every plan blocked: show the original, list up to three obstacles, then search. The search tries `ShiftCandidates` one after another (each planning run is on a background thread): for 5, 10, ... 30 blocks it moves A alone, then B alone, then both together, in the four directions +x, +z, -x, -z; heights never change. The first clear one replaces A and B (the chat says so and what they were). The search stops by itself if the player changes or clears A or B or starts a new plan (`generation` counter).
+- A block in an unloaded chunk counts as an obstacle: a route is never called clear on terrain the game has not loaded. Plan after the area around the route has loaded.
+
+### Jungle temple waypoints (`JungleWaypoints`)
+
+- The Crystal Hollows jungle temple is in a different place in every lobby, so the waypoints (from a Skyblocker "Temple" list: Fishing rod, Etherwarp, Edge, Armadillo shute) are stored as offsets from the Left guardian. `/cnm jungle` (or the key binding) while standing on the Left guardian's block makes that block the origin, prints each waypoint's coordinates and draws a magenta outline on each. `/cnm jungle off` hides them. They are hidden automatically when the world changes (a new lobby), so an old origin is never trusted.
+- `JungleWaypoints.shown` is read by the overlay; it is replaced as a whole, never changed in place, so the overlay can compare by identity.
 
 Testing the planner and the overlay geometry (no Minecraft needed, works even where Gradle cannot download):
 ```
 mkdir -p /tmp/out
-javac -d /tmp/out src/client/java/com/example/client/etherwarp/{Pos,EtherwarpConstants,EtherwarpPlan,EtherwarpPlanner}.java src/client/java/com/example/client/overlay/{WireModel,OverlayGeometry}.java dev/PlannerCheck.java dev/OverlayCheck.java
+javac -d /tmp/out src/client/java/com/example/client/etherwarp/{Pos,EtherwarpConstants,EtherwarpPlan,EtherwarpPlanner,RouteObstacles,ShiftCandidates,UnbreakableBlocks}.java src/client/java/com/example/client/overlay/{WireModel,OverlayGeometry}.java dev/PlannerCheck.java dev/OverlayCheck.java dev/RouteLogicCheck.java
 java -cp /tmp/out PlannerCheck
 java -cp /tmp/out OverlayCheck
+java -cp /tmp/out RouteLogicCheck
 ```
-`dev/PlannerCheck.java` verifies every hop with a different algorithm (ray against box, with only the placed nodes solid). `dev/OverlayCheck.java` verifies vertex counts, that every quad is planar, and that the A to B line is a straight square prism along the right axis (including vertical lines). Both must print `ALL OK`. Re-run them after changing the planner, the overlay geometry or any constant. A full plan search takes about 1 to 6 seconds on 2 cores for 300 to 400 blocks, which is why planning runs off the game thread.
+`dev/PlannerCheck.java` verifies every hop with a different algorithm (ray against box, with only the placed nodes solid). `dev/OverlayCheck.java` verifies vertex counts (outlines, one line per warp, waypoints), that every quad is planar, and that a line is a straight square prism along the right axis (including vertical lines). `dev/RouteLogicCheck.java` verifies the blocklist (about 55 block names), the order and count of `ShiftCandidates`, and `RouteObstacles` (finds a block on the line, ignores one far off, never reports the plan's own nodes). All three must print `ALL OK`. Re-run them after changing the planner, the overlay geometry, the blocklist or any constant. When adding pure logic, add a check to `dev/`. A full plan search takes about 1 to 6 seconds on 2 cores for 300 to 400 blocks, which is why planning runs off the game thread.
