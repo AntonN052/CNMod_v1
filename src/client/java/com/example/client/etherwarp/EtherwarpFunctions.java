@@ -18,5 +18,7 @@ public final class EtherwarpFunctions {
 		CnmFunctions.register("set_b_here", "Set point B (block you stand on)", () -> RouteActions.setPointHere(false, RouteActions::chat));
 		CnmFunctions.register("plan", "Plan route", () -> RouteActions.plan(RouteActions::chat));
 		CnmFunctions.register("clear", "Clear route", () -> RouteActions.clear(RouteActions::chat));
+		// Deleting ALL saved routes is deliberately not a key binding: only /cnm CLEAR does it.
+		CnmFunctions.register("save", "Save route", () -> SavedRoutes.save(RouteActions::chat));
 	}
 }

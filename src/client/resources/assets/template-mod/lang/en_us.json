@@ -6,5 +6,9 @@
 	"key.template-mod.set_a_here": "Set point A (block you stand on)",
 	"key.template-mod.set_b_here": "Set point B (block you stand on)",
 	"key.template-mod.plan": "Plan route",
-	"key.template-mod.clear": "Clear route"
+	"key.template-mod.clear": "Clear route",
+	"key.template-mod.save": "Save route",
+	"key.template-mod.unlock_camera": "Unlock camera",
+	"key.template-mod.jungle": "Show jungle temple waypoints",
+	"key.template-mod.jungle_off": "Hide jungle temple waypoints"
 }

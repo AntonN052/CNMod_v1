@@ -7,6 +7,7 @@ import java.util.OptionalDouble;
 
 import com.example.TemplateMod;
 import com.example.client.etherwarp.EtherwarpPlan;
+import com.example.client.etherwarp.JungleWaypoints;
 import com.example.client.etherwarp.Pos;
 import com.example.client.etherwarp.RouteState;
 
@@ -80,6 +81,7 @@ public final class OverlayRenderer {
 	private static Pos builtA;
 	private static Pos builtB;
 	private static List<EtherwarpPlan> builtPlans = List.of();
+	private static List<Pos> builtWaypoints = List.of();
 
 	public static void register() {
 		LevelExtractionEvents.END_EXTRACTION.register(OverlayRenderer::extract);
@@ -93,16 +95,18 @@ public final class OverlayRenderer {
 		Pos a = RouteState.a;
 		Pos b = RouteState.b;
 		List<EtherwarpPlan> plans = RouteState.plans;
+		List<Pos> waypoints = JungleWaypoints.shown;
 
-		// Rebuild only when something changed (plans are replaced as a whole, so identity is enough).
-		if (built && Objects.equals(a, builtA) && Objects.equals(b, builtB) && plans == builtPlans) {
+		// Rebuild only when something changed (plans and waypoints are replaced as a whole, so identity is enough).
+		if (built && Objects.equals(a, builtA) && Objects.equals(b, builtB) && plans == builtPlans && waypoints == builtWaypoints) {
 			return;
 		}
 		built = true;
 		builtA = a;
 		builtB = b;
 		builtPlans = plans;
-		vertices = OverlayGeometry.build(a, b, plans).toArray();
+		builtWaypoints = waypoints;
+		vertices = OverlayGeometry.build(a, b, plans, waypoints).toArray();
 	}
 
 	// ---------------------------------------------------------------- drawing

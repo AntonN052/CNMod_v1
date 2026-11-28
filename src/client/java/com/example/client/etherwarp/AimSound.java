@@ -1,5 +1,6 @@
 package com.example.client.etherwarp;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -11,13 +12,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 
 /**
- * Plays a note block sound when the player stands on point A and looks along the planned view angle
- * (within the plan's aim tolerance). The sound plays once; it plays again only after the player has looked
- * away and then back.
+ * Plays a note block sound when the player stands on the start block of a route and looks along that route's
+ * angle (within its aim tolerance). The routes checked are every route saved with {@code /cnm save} that starts
+ * on this block, plus the route currently being planned. The sound plays once; it plays again only after the
+ * player has looked away and then back.
  *
  * <p>"Looking right" is the angle between the real view direction and the planned one, so it is correct at
  * steep pitches too (a degree of yaw covers less ground there). Yaw and pitch use the same convention as the
- * F3 screen, which is what the plan stores.
+ * F3 screen, which is what the plans store.
  */
 public final class AimSound {
     private AimSound() {
@@ -34,41 +36,70 @@ public final class AimSound {
     /** True when the sound may play the next time the aim is right. */
     private static boolean armed = true;
 
+    /** One angle to check against. */
+    private record Target(double yaw, double pitch, double toleranceDegrees) {
+    }
+
     public static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick(client));
     }
 
     private static void tick(Minecraft client) {
         LocalPlayer player = client.player;
-        Pos a = RouteState.a;
-        List<EtherwarpPlan> plans = RouteState.plans;
-
-        // Nothing to aim at: reset, so the sound can play as soon as there is a plan and the aim is right.
-        if (player == null || a == null || plans.isEmpty()) {
+        if (player == null) {
             armed = true;
             return;
         }
 
         BlockPos below = player.blockPosition().below();
-        if (below.getX() != a.x() || below.getY() != a.y() || below.getZ() != a.z()) {
+        Pos standing = new Pos(below.getX(), below.getY(), below.getZ());
+
+        List<Target> targets = new ArrayList<>();
+        for (SavedRoutes.SavedRoute route : SavedRoutes.startingAt(standing)) {
+            targets.add(new Target(route.yaw(), route.pitch(), route.toleranceDegrees()));
+        }
+        // The route being planned right now also counts (while standing on its A), so it can be tried before saving.
+        List<EtherwarpPlan> plans = RouteState.plans;
+        if (standing.equals(RouteState.a) && !plans.isEmpty()) {
+            EtherwarpPlan plan = plans.get(0);
+            targets.add(new Target(plan.yaw(), plan.pitch(), plan.toleranceDegrees()));
+        }
+
+        // Not standing on any route's start block: reset, so the sound plays as soon as you step on one and aim right.
+        if (targets.isEmpty()) {
             armed = true;
             return;
         }
 
-        EtherwarpPlan plan = plans.get(0);
-        double[] wanted = EtherwarpPlanner.directionOf(plan.yaw(), plan.pitch());
         double[] actual = EtherwarpPlanner.directionOf(player.getYRot(), player.getXRot());
-        double dot = wanted[0] * actual[0] + wanted[1] * actual[1] + wanted[2] * actual[2];
-        double offDegrees = Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, dot))));
+        boolean onTarget = false;
+        boolean nearTarget = false;
+        for (Target target : targets) {
+            double offDegrees = offBy(target, actual);
+            double tolerance = Math.max(target.toleranceDegrees(), MIN_TOLERANCE_DEGREES);
+            if (offDegrees <= tolerance) {
+                onTarget = true;
+            }
+            if (offDegrees <= tolerance * REARM_FACTOR) {
+                nearTarget = true;
+            }
+        }
 
-        double tolerance = Math.max(plan.toleranceDegrees(), MIN_TOLERANCE_DEGREES);
-        if (offDegrees <= tolerance) {
+        if (onTarget) {
             if (armed) {
                 armed = false;
                 client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, SOUND_PITCH));
+                RotationLock.engage(client); // freeze the camera until the next right click
             }
-        } else if (offDegrees > tolerance * REARM_FACTOR) {
+        } else if (!nearTarget) {
             armed = true;
         }
+    }
+
+    /** Angle in degrees between the view direction and the target's planned direction. */
+    private static double offBy(Target target, double[] actual) {
+        double[] wanted = EtherwarpPlanner.directionOf(target.yaw(), target.pitch());
+        double dot = wanted[0] * actual[0] + wanted[1] * actual[1] + wanted[2] * actual[2];
+        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, dot))));
     }
 }

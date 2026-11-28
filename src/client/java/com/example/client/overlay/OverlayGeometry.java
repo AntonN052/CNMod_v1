@@ -17,7 +17,7 @@ import com.example.client.etherwarp.Pos;
  *     angle to the point where the ray enters the next node.</li>
  * </ul>
  *
- * Only the first (fewest warps) plan is drawn.
+ * Only the first (fewest warps) plan is drawn. Waypoints (jungle temple) get magenta outlines.
  */
 public final class OverlayGeometry {
 	private OverlayGeometry() {
@@ -29,7 +29,17 @@ public final class OverlayGeometry {
 	static final double LINE_HALF_THICKNESS = 0.02;
 
 	public static WireModel build(Pos a, Pos b, List<EtherwarpPlan> plans) {
+		return build(a, b, plans, List.of());
+	}
+
+	/** Same as above, plus magenta outlines on the given waypoint blocks (the jungle temple waypoints). */
+	public static WireModel build(Pos a, Pos b, List<EtherwarpPlan> plans, List<Pos> waypoints) {
 		WireModel model = new WireModel();
+
+		model.color(1.0f, 0.3f, 1.0f, 0.9f);
+		for (Pos waypoint : waypoints) {
+			model.blockOutline(waypoint.x(), waypoint.y(), waypoint.z(), OUTLINE_HALF_THICKNESS);
+		}
 
 		if (a != null) {
 			model.color(0.2f, 1.0f, 0.2f, 0.9f).blockOutline(a.x(), a.y(), a.z(), OUTLINE_HALF_THICKNESS);

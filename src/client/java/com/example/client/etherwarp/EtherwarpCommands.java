@@ -18,6 +18,8 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
  * /cnm a x y z | /cnm b x y z     set it to exact coordinates (the block you stand on, not your feet)
  * /cnm plan                       work out the warp nodes and the view angle to hold
  * /cnm clear                      forget the points and the plan
+ * /cnm save                       save the planned route; its angle gives the sound when you stand on its A
+ * /cnm CLEAR                      delete ALL saved routes (capital letters on purpose)
  * </pre>
  */
 public final class EtherwarpCommands {
@@ -32,7 +34,9 @@ public final class EtherwarpCommands {
 						.then(pointCommand("a", true))
 						.then(pointCommand("b", false))
 						.then(ClientCommands.literal("plan").executes(context -> result(RouteActions.plan(context.getSource()::sendFeedback))))
-						.then(ClientCommands.literal("clear").executes(context -> result(RouteActions.clear(context.getSource()::sendFeedback)))));
+						.then(ClientCommands.literal("clear").executes(context -> result(RouteActions.clear(context.getSource()::sendFeedback))))
+						.then(ClientCommands.literal("save").executes(context -> result(SavedRoutes.save(context.getSource()::sendFeedback))))
+						.then(ClientCommands.literal("CLEAR").executes(context -> result(SavedRoutes.clearAll(context.getSource()::sendFeedback)))));
 			}
 		});
 	}

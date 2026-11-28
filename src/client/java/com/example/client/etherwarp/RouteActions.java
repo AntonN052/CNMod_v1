@@ -110,7 +110,7 @@ public final class RouteActions {
 		// The search can take a few seconds on long routes, so it must not run on the game thread.
 		CompletableFuture
 				.supplyAsync(() -> EtherwarpPlanner.plans(a, b))
-				.thenAccept(plans -> Minecraft.getInstance().execute(() -> report(feedback, a, b, plans)))
+				.thenAccept(plans -> Minecraft.getInstance().execute(() -> RouteSearch.onPlanned(feedback, a, b, plans)))
 				.exceptionally(error -> {
 					Minecraft.getInstance().execute(() -> feedback.accept(Component.literal("Planning failed: " + error)));
 					return null;
@@ -118,7 +118,7 @@ public final class RouteActions {
 		return true;
 	}
 
-	private static void report(Consumer<Component> feedback, Pos a, Pos b, List<EtherwarpPlan> plans) {
+	static void report(Consumer<Component> feedback, Pos a, Pos b, List<EtherwarpPlan> plans) {
 		// The points may have changed while planning; do not publish a plan for the wrong route.
 		if (!a.equals(RouteState.a) || !b.equals(RouteState.b)) {
 			return;
@@ -132,7 +132,7 @@ public final class RouteActions {
 
 		EtherwarpPlan best = plans.get(0);
 		describe(feedback, "Route", best);
-		feedback.accept(Component.literal("The overlay shows the blocks to place (yellow) and the straight line from A to B (cyan)."));
+		feedback.accept(Component.literal("The overlay shows the blocks to place (yellow) and the line of sight for each warp (cyan)."));
 
 		boolean hardToAim = best.toleranceDegrees() < EtherwarpConstants.COMFORTABLE_TOLERANCE_DEGREES;
 		if (hardToAim) {
