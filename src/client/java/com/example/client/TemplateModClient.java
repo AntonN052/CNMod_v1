@@ -8,5 +8,6 @@ public class TemplateModClient implements ClientModInitializer {
 		// This entrypoint is suitable for setting up client-specific logic, such as rendering.
 
 		TempCnmCommand.register(); // TEMPORARY: /CNM test command, delete with TempCnmCommand/TempTestScreen
+		EtherwarpCommands.register();
 	}
 }
