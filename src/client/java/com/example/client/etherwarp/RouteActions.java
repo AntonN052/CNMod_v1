@@ -28,7 +28,7 @@ public final class RouteActions {
 
 	/** Feedback for actions started by a key (there is no command source): print to the player's chat. */
 	public static void chat(Component message) {
-		Minecraft.getInstance().gui.getChat().addMessage(message);
+		Minecraft.getInstance().gui.hud.getChat().addPlayerMessage(message, null, null);
 	}
 
 	// ---------------------------------------------------------------- setting points

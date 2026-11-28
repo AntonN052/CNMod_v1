@@ -88,7 +88,7 @@ public class SettingsScreen extends Screen {
 	}
 
 	private void bind(CnmFunction function, InputConstants.Key key) {
-		this.minecraft.options.setKey(function.mapping(), key);
+		function.mapping().setKey(key);
 		KeyMapping.resetMapping();
 	}
 
