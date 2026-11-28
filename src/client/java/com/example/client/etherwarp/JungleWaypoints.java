@@ -39,7 +39,8 @@ public final class JungleWaypoints {
      * origin and is not drawn.
      */
     private static final List<Waypoint> WAYPOINTS = List.of(
-            new Waypoint("Fishing rod", 2, 35, 63),
+            new Waypoint("Fishing rod", JungleTemple.FISHING_ROD_FROM_GUARDIAN.x(), JungleTemple.FISHING_ROD_FROM_GUARDIAN.y(),
+                    JungleTemple.FISHING_ROD_FROM_GUARDIAN.z()),
             new Waypoint("Etherwarp", 1, 13, 63),
             new Waypoint("Edge", 35, -16, 63),
             new Waypoint("Armadillo shute", 35, -31, 48));

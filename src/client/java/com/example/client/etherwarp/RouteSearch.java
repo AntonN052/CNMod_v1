@@ -123,7 +123,7 @@ public final class RouteSearch {
 
     // ---------------------------------------------------------------- world access (game thread only)
 
-    private static boolean isObstacle(Pos pos) {
+    static boolean isObstacle(Pos pos) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) {
             return true;

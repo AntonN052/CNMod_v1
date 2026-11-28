@@ -50,6 +50,7 @@ public final class RouteActions {
 			feedback.accept(Component.literal(missing));
 			return false;
 		}
+		AutoRoute.cancel(); // a manual change stops a running /cnm auto search
 		if (isA) {
 			RouteState.a = pos;
 		} else {
@@ -86,6 +87,7 @@ public final class RouteActions {
 	// ---------------------------------------------------------------- clear
 
 	public static boolean clear(Consumer<Component> feedback) {
+		AutoRoute.cancel(); // also stops a running /cnm auto search
 		RouteState.clear();
 		feedback.accept(Component.literal("Route cleared."));
 		return true;
@@ -105,6 +107,7 @@ public final class RouteActions {
 			return false;
 		}
 
+		AutoRoute.cancel(); // a manual plan replaces a running /cnm auto search
 		feedback.accept(Component.literal("Planning " + a + " -> " + b + " ..."));
 
 		// The search can take a few seconds on long routes, so it must not run on the game thread.

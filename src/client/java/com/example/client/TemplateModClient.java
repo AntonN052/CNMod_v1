@@ -1,6 +1,7 @@
 package com.example.client;
 
 import com.example.client.etherwarp.AimSound;
+import com.example.client.etherwarp.AutoRoute;
 import com.example.client.etherwarp.EtherwarpCommands;
 import com.example.client.etherwarp.EtherwarpFunctions;
 import com.example.client.etherwarp.JungleWaypoints;
@@ -22,6 +23,7 @@ public class TemplateModClient implements ClientModInitializer {
 		EtherwarpCommands.register(); // /cnm a, b, plan, clear
 		EtherwarpFunctions.register(); // the same functions as key bindings
 		SavedRoutes.load(); // routes saved with /cnm save, from config/cnmod_routes.txt
+		AutoRoute.register(); // /cnm auto: reads the scanner message and sets up the jungle temple route
 		JungleWaypoints.register(); // /cnm jungle: temple waypoints relative to the Left guardian
 		RotationLock.register(); // camera freeze after the sound, released by right click
 		AimSound.register(); // note block sound when standing on A and aiming along the planned angle

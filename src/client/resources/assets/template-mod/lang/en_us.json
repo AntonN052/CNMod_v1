@@ -10,5 +10,7 @@
 	"key.template-mod.save": "Save route",
 	"key.template-mod.unlock_camera": "Unlock camera",
 	"key.template-mod.jungle": "Show jungle temple waypoints",
-	"key.template-mod.jungle_off": "Hide jungle temple waypoints"
+	"key.template-mod.jungle_off": "Hide jungle temple waypoints",
+	"key.template-mod.auto": "Auto route (jungle temple)",
+	"key.template-mod.auto_off": "Stop auto route"
 }
