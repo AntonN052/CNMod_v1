@@ -1,5 +1,6 @@
 package com.example.client;
 
+import com.example.client.etherwarp.AimSound;
 import com.example.client.etherwarp.EtherwarpCommands;
 import com.example.client.etherwarp.EtherwarpFunctions;
 import com.example.client.overlay.OverlayRenderer;
@@ -17,6 +18,7 @@ public class TemplateModClient implements ClientModInitializer {
 		SettingsCommand.register(); // /cnm opens the settings screen; also registers the "Open settings" function
 		EtherwarpCommands.register(); // /cnm a, b, plan, clear
 		EtherwarpFunctions.register(); // the same functions as key bindings
+		AimSound.register(); // note block sound when standing on A and aiming along the planned angle
 		OverlayRenderer.register(); // in-world wireframes for A, B, the nodes and the line
 	}
 }
