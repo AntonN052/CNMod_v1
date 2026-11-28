@@ -1,5 +1,7 @@
 package com.example.client;
 
+import com.example.client.etherwarp.EtherwarpCommands;
+
 import net.fabricmc.api.ClientModInitializer;
 
 public class TemplateModClient implements ClientModInitializer {
