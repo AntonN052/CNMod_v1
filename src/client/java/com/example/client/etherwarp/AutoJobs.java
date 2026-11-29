@@ -148,7 +148,7 @@ public final class AutoJobs {
         return new Job("Goblin queen", queenStarts(kingScan, queenScan), groups);
     }
 
-    /** The three bases (east, south, west of the king, nearest to the queen first), each followed by its variations, never north of the king. */
+    /** The three bases (east, south, west of the king, nearest to the queen first), each followed by its variations. The NORTH base is never used; the +-3 variation of the east and west bases may reach a little north of the king (the player confirmed this is fine). */
     public static List<Pos> queenStarts(Pos kingScan, Pos queenScan) {
         List<Pos> bases = new ArrayList<>(List.of(
                 kingScan.offset(QUEEN_A_DISTANCE, QUEEN_A_Y_OFFSET, 0),
@@ -162,7 +162,7 @@ public final class AutoJobs {
             around.add(base);
             around.addAll(AutoCandidates.variants(base, QUEEN_A_XZ_REACH, 0, QUEEN_A_Y_UP, 1));
             for (Pos p : around) {
-                if (p.z() >= kingScan.z() && !starts.contains(p)) { // never north of the king (north is -z)
+                if (!starts.contains(p)) {
                     starts.add(p);
                 }
             }

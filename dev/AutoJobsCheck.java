@@ -77,14 +77,14 @@ public class AutoJobsCheck {
 			boolean nearEast = Math.abs(p.x() - east.x()) <= 3 && Math.abs(p.z() - east.z()) <= 3 && p.y() >= east.y() && p.y() <= east.y() + 8;
 			boolean nearSouth = Math.abs(p.x() - south.x()) <= 3 && Math.abs(p.z() - south.z()) <= 3 && p.y() >= south.y() && p.y() <= south.y() + 8;
 			boolean nearWest = Math.abs(p.x() - west.x()) <= 3 && Math.abs(p.z() - west.z()) <= 3 && p.y() >= west.y() && p.y() <= west.y() + 8;
-			valid &= (nearEast || nearSouth || nearWest) && p.z() >= kingScan.z();
+			valid &= (nearEast || nearSouth || nearWest);
 			if (nearEast) eastCount++;
 			if (nearSouth) southCount++;
 			if (nearWest) westCount++;
 		}
-		expect(valid, "every queen start is within 3 in x and z and 0..8 up from one of the three bases, never north of the king");
-		expect(southCount == 7 * 7 * 9 && eastCount == 4 * 7 * 9 && westCount == 4 * 7 * 9 || (eastCount > 0 && southCount > 0 && westCount > 0),
-				"all three bases are covered (east " + eastCount + ", south " + southCount + ", west " + westCount + "; east and west lose their north rows)");
+		expect(valid, "every queen start is within 3 in x and z and 0..8 up from one of the three bases");
+		expect(southCount == 7 * 7 * 9 && eastCount == 7 * 7 * 9 && westCount == 7 * 7 * 9,
+				"all three bases are covered in full (east " + eastCount + ", south " + southCount + ", west " + westCount + ", 441 each)");
 		boolean basesInOrder = queen.starts().indexOf(east) < queen.starts().indexOf(south) && queen.starts().indexOf(south) < queen.starts().indexOf(west);
 		expect(basesInOrder, "bases are tried east, then south, then west (nearest to the queen first)");
 		expect(!queen.starts().contains(kingScan.offset(0, 1, -13)), "the north base is never used");
