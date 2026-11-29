@@ -91,6 +91,13 @@ public class RouteLogicCheck {
 		Pos farAway = onLine.offset(0, 6, 0);
 		expect(RouteObstacles.find(plan, p -> p.equals(farAway)).isEmpty(), "a block 6 above the line is not found");
 
+		// the two blocks above every node (start and end included) are checked; the node block itself is not
+		for (Pos n : plan.nodes()) {
+			expect(RouteObstacles.find(plan, p -> p.equals(n.offset(0, 1, 0))).contains(n.offset(0, 1, 0)), "block 1 above node " + n + " is found");
+			expect(RouteObstacles.find(plan, p -> p.equals(n.offset(0, 2, 0))).contains(n.offset(0, 2, 0)), "block 2 above node " + n + " is found");
+			expect(!RouteObstacles.find(plan, p -> p.equals(n)).contains(n), "the node block " + n + " itself is not checked");
+		}
+
 		List<EtherwarpPlan> two = new ArrayList<>();
 		two.add(plan);
 		two.add(EtherwarpPlanner.plans(new Pos(0, 100, 0), new Pos(300, 100, 0)).get(1));

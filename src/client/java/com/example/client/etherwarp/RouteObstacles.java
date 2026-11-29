@@ -20,7 +20,7 @@ import java.util.function.Predicate;
  * <p>The line checked is the same one the overlay draws: for every warp, the ray from the eye (standing on a
  * node) along the fixed view angle to the point where it enters the next node. A block counts if the line
  * passes through it OR within {@link #LINE_MARGIN} of it, so a ray grazing a block edge is caught too. The
- * nodes themselves (start, end and the blocks to place) are never reported.
+ * nodes themselves (start, end and the blocks to place) are never reported. Besides the line, the two blocks above every node (start and end included) are checked, since the player stands there.
  */
 public final class RouteObstacles {
     private RouteObstacles() {
@@ -31,6 +31,9 @@ public final class RouteObstacles {
 
     /** Distance between sample points along the line. Must be well below {@link #LINE_MARGIN} so nothing slips between samples. */
     private static final double SAMPLE_STEP = 0.05;
+
+    /** Blocks above every node that must not be unbreakable (the player's height). */
+    private static final int HEADROOM = 2;
 
     private static final double EYE_ABOVE_NODE = FEET_ABOVE_NODE + SNEAK_EYE_HEIGHT;
 
@@ -78,6 +81,17 @@ public final class RouteObstacles {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // The player stands on every node (start and end too), so the two blocks above it must be breakable too.
+        // The node block itself is not checked (the player said it may be unbreakable).
+        for (Pos node : plan.nodes()) {
+            for (int up = 1; up <= HEADROOM; up++) {
+                Pos cell = node.offset(0, up, 0);
+                if (!nodes.contains(cell) && cache.computeIfAbsent(cell, isObstacle::test)) {
+                    found.add(cell);
                 }
             }
         }

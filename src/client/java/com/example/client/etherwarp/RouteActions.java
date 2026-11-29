@@ -152,10 +152,6 @@ public final class RouteActions {
 	}
 
 	static void describe(Consumer<Component> feedback, String title, EtherwarpPlan plan) {
-		feedback.accept(Component.literal(title + ": " + plan.hops() + " warps. Hold yaw " + angle(plan.yaw())
-				+ ", pitch " + angle(plan.pitch()) + " (as shown on F3) for every warp. Aim tolerance about +-"
-				+ format(plan.toleranceDegrees()) + " degrees."));
-		feedback.accept(Component.literal("Stand on each block in turn; place the next one (if not solid already) before warping to it:"));
 		for (int i = 0; i < plan.nodes().size(); i++) {
 			String role = i == 0 ? " (start)" : (i == plan.nodes().size() - 1 ? " (end)" : "");
 			feedback.accept(Component.literal("  " + i + ": " + plan.nodes().get(i) + role));
