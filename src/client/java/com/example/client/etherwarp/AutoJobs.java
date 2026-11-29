@@ -32,6 +32,10 @@ public final class AutoJobs {
     /** Goblin king: B minus the scanner's coordinates. One lobby: scanner 294 119 563, B 307 118 564. */
     public static final Pos KING_B_FROM_SCAN = new Pos(13, -1, 1);
 
+    /** Alternative ends for the king: x and z within 3, y from the block itself up to 1 above it (the player's limits). */
+    public static final int KING_XZ_REACH = 3;
+    public static final int KING_Y_UP = 1;
+
     /** Precursor city: B minus the scanner's coordinates. ONE lobby only: scanner 684 114 738, B 700 130 728. */
     public static final Pos CITY_B_FROM_SCAN = new Pos(16, 16, -10);
 
@@ -43,15 +47,19 @@ public final class AutoJobs {
             new Pos(15, 4, 7), new Pos(15, 4, -2), new Pos(1, 5, -16),
             new Pos(-8, 5, -16), new Pos(-22, 5, 8), new Pos(-22, 5, -1));
 
-    /** The route to the queen starts this far from the king's scanner point (the player: 11 blocks, same y or higher, never north). */
-    public static final int QUEEN_A_RADIUS = 11;
-    public static final int QUEEN_A_MAX_RADIUS = 31;
-    public static final int QUEEN_A_RADIUS_STEP = 2;
-    public static final int QUEEN_A_Y_STEP = 4;
+    /**
+     * The route to the queen starts 13 blocks from the king's scanner point, straight east, south or west of it
+     * (never north: that side is bad to traverse from), one block higher. Of these three bases the one nearest to
+     * the queen is tried first. Around each base A may vary 3 blocks in x and z and up to 8 up in y, but never
+     * north of the king (the base's x/z variation is cut off at the king's z).
+     */
+    public static final int QUEEN_A_DISTANCE = 13;
+    public static final int QUEEN_A_Y_OFFSET = 1;
+    public static final int QUEEN_A_XZ_REACH = 3;
     public static final int QUEEN_A_Y_UP = 8;
 
-    /** For each queen B, this many start blocks are tried before the next B is. */
-    public static final int QUEEN_STARTS_PER_B = 400;
+    /** For each queen B, every start block (3 bases x 441) is tried before the next B is. */
+    public static final int QUEEN_STARTS_PER_B = Integer.MAX_VALUE;
 
     /** Alternative ends for the city: x and z within 2, y from 10 below to 30 above in steps of 5 (the player's limits). */
     public static final int CITY_XZ_REACH = 2;
@@ -60,7 +68,7 @@ public final class AutoJobs {
     public static final int CITY_Y_STEP = 5;
     public static final int CITY_STARTS_PER_VARIANT = 10;
 
-    /** For the temple and the king the alternative ends are +-2 in every axis (the player's rule for the temple). */
+    /** For the temple the alternative ends are +-2 in every axis (the player's rule for it). */
     public static final int VARIANT_STARTS = 40;
 
     public record Pair(Pos a, Pos b) {
@@ -114,17 +122,17 @@ public final class AutoJobs {
         Pos b = scan.offset(KING_B_FROM_SCAN.x(), KING_B_FROM_SCAN.y(), KING_B_FROM_SCAN.z());
         List<Group> groups = new ArrayList<>();
         groups.add(new Group(b, Integer.MAX_VALUE));
-        for (Pos variant : AutoCandidates.around(b, JungleTemple.END_REACH)) {
+        for (Pos variant : AutoCandidates.variants(b, KING_XZ_REACH, 0, KING_Y_UP, 1)) {
             groups.add(new Group(variant, VARIANT_STARTS));
         }
         return new Job("Goblin king", wideStarts(START_SOUTH_WEST, -1, 1), groups);
     }
 
     /**
-     * South-west, second leg: from next to the king to the goblin queen. Needs both scanner results. Start blocks
-     * are in rings of radius 11, 13, ... around the king's scanner point (never north of it, never below its y).
-     * The queen's end block is whichever of the six candidates is nearest to the king, and if no route is found
-     * for it the next nearest is tried, and so on.
+     * South-west, second leg: from next to the king to the goblin queen. Needs both scanner results. A is around
+     * one of three bases 13 blocks east, south or west of the king's scanner point and one block higher, the base
+     * nearest to the queen first (see {@link #queenStarts}). The queen's end block is whichever of the six
+     * candidates is nearest to the king, and if no route is found for it the next nearest is tried, and so on.
      */
     public static Job queen(Pos kingScan, Pos queenScan) {
         List<Pos> candidates = new ArrayList<>();
@@ -137,9 +145,29 @@ public final class AutoJobs {
         for (Pos b : candidates) {
             groups.add(new Group(b, QUEEN_STARTS_PER_B));
         }
-        List<Pos> starts = AutoCandidates.ringsNotNorth(kingScan, QUEEN_A_RADIUS, QUEEN_A_MAX_RADIUS,
-                QUEEN_A_RADIUS_STEP, QUEEN_A_Y_STEP, QUEEN_A_Y_UP);
-        return new Job("Goblin queen", starts, groups);
+        return new Job("Goblin queen", queenStarts(kingScan, queenScan), groups);
+    }
+
+    /** The three bases (east, south, west of the king, nearest to the queen first), each followed by its variations, never north of the king. */
+    public static List<Pos> queenStarts(Pos kingScan, Pos queenScan) {
+        List<Pos> bases = new ArrayList<>(List.of(
+                kingScan.offset(QUEEN_A_DISTANCE, QUEEN_A_Y_OFFSET, 0),
+                kingScan.offset(0, QUEEN_A_Y_OFFSET, QUEEN_A_DISTANCE),
+                kingScan.offset(-QUEEN_A_DISTANCE, QUEEN_A_Y_OFFSET, 0)));
+        bases.sort(Comparator.comparingLong((Pos p) -> squaredDistance(p, queenScan)));
+
+        List<Pos> starts = new ArrayList<>();
+        for (Pos base : bases) {
+            List<Pos> around = new ArrayList<>();
+            around.add(base);
+            around.addAll(AutoCandidates.variants(base, QUEEN_A_XZ_REACH, 0, QUEEN_A_Y_UP, 1));
+            for (Pos p : around) {
+                if (p.z() >= kingScan.z() && !starts.contains(p)) { // never north of the king (north is -z)
+                    starts.add(p);
+                }
+            }
+        }
+        return List.copyOf(starts);
     }
 
     /** A fine grid near the corner's start and a coarse one further out, both moving away from the middle and never down. */

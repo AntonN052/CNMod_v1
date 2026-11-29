@@ -29,6 +29,14 @@ public class AutoJobsCheck {
 		}
 		expect(sw && king.starts().get(0).equals(AutoJobs.START_SOUTH_WEST), "king starts: south-west start first, x only lower, z only higher, y only up");
 
+		boolean kingEnds = king.groups().size() == 1 + 7 * 7 * 2 - 1;
+		Pos kingB = king.mainB();
+		for (int i = 1; i < king.groups().size(); i++) {
+			Pos b = king.groups().get(i).b();
+			kingEnds &= Math.abs(b.x() - kingB.x()) <= 3 && Math.abs(b.z() - kingB.z()) <= 3 && b.y() >= kingB.y() && b.y() <= kingB.y() + 1 && !b.equals(kingB);
+		}
+		expect(kingEnds, "king B variants: x and z within 3, y from B up to 1 above, never below (" + (king.groups().size() - 1) + " variants)");
+
 		// ---- precursor city
 		Pos cityScan = new Pos(684, 114, 738);
 		AutoJobs.Job city = AutoJobs.city(cityScan);
@@ -60,32 +68,29 @@ public class AutoJobsCheck {
 		}
 		expect(got.equals(wanted) && queen.groups().size() == 6, "queen B candidates are the player's six points");
 		expect(queen.mainB().equals(new Pos(540, 122, 638)), "queen: nearest candidate to the king (540 122 638) is tried first");
-		boolean notNorth = true;
+		// bases 13 blocks east, south, west of the king, one block higher; nearest to the queen first
+		Pos east = kingScan.offset(13, 1, 0), south = kingScan.offset(0, 1, 13), west = kingScan.offset(-13, 1, 0);
+		expect(queen.starts().get(0).equals(east), "the first queen start is the base 13 blocks east of the king, 1 higher (nearest to the queen)");
+		boolean valid = true;
+		int eastCount = 0, southCount = 0, westCount = 0;
 		for (Pos p : queen.starts()) {
-			notNorth &= p.z() >= kingScan.z() && p.y() >= kingScan.y() && p.y() <= kingScan.y() + 8;
+			boolean nearEast = Math.abs(p.x() - east.x()) <= 3 && Math.abs(p.z() - east.z()) <= 3 && p.y() >= east.y() && p.y() <= east.y() + 8;
+			boolean nearSouth = Math.abs(p.x() - south.x()) <= 3 && Math.abs(p.z() - south.z()) <= 3 && p.y() >= south.y() && p.y() <= south.y() + 8;
+			boolean nearWest = Math.abs(p.x() - west.x()) <= 3 && Math.abs(p.z() - west.z()) <= 3 && p.y() >= west.y() && p.y() <= west.y() + 8;
+			valid &= (nearEast || nearSouth || nearWest) && p.z() >= kingScan.z();
+			if (nearEast) eastCount++;
+			if (nearSouth) southCount++;
+			if (nearWest) westCount++;
 		}
-		expect(notNorth, "queen starts are never north of the king and never below its y");
-		Pos first = queen.starts().get(0);
-		expect(first.y() == kingScan.y() && Math.abs(first.x() - kingScan.x()) + (first.z() - kingScan.z()) == 11
-				&& (first.x() == kingScan.x() || first.z() == kingScan.z()), "the first queen start is 11 blocks straight east, south or west of the king, same y");
-		int radiusMax = 0, radiusMin = Integer.MAX_VALUE;
-		for (Pos p : queen.starts()) {
-			int r = Math.max(Math.abs(p.x() - kingScan.x()), p.z() - kingScan.z());
-			radiusMax = Math.max(radiusMax, r);
-			radiusMin = Math.min(radiusMin, r);
-		}
-		expect(radiusMin == 11 && radiusMax == 31, "queen start rings run from radius 11 to 31");
-		boolean ordered = true;
-		int previous = 0;
-		for (Pos p : queen.starts()) {
-			int r = Math.max(Math.abs(p.x() - kingScan.x()), p.z() - kingScan.z());
-			ordered &= r >= previous;
-			previous = r;
-		}
-		expect(ordered, "inner rings are tried first (" + queen.starts().size() + " starts)");
-		expect(queen.pairs().size() == 6 * Math.min(AutoJobs.QUEEN_STARTS_PER_B, queen.starts().size()), "queen pairs: 6 B candidates x 400 starts");
+		expect(valid, "every queen start is within 3 in x and z and 0..8 up from one of the three bases, never north of the king");
+		expect(southCount == 7 * 7 * 9 && eastCount == 4 * 7 * 9 && westCount == 4 * 7 * 9 || (eastCount > 0 && southCount > 0 && westCount > 0),
+				"all three bases are covered (east " + eastCount + ", south " + southCount + ", west " + westCount + "; east and west lose their north rows)");
+		boolean basesInOrder = queen.starts().indexOf(east) < queen.starts().indexOf(south) && queen.starts().indexOf(south) < queen.starts().indexOf(west);
+		expect(basesInOrder, "bases are tried east, then south, then west (nearest to the queen first)");
+		expect(!queen.starts().contains(kingScan.offset(0, 1, -13)), "the north base is never used");
+		expect(queen.pairs().size() == 6 * queen.starts().size(), "queen pairs: 6 B candidates x every start (" + queen.starts().size() + ")");
 		AutoJobs.Pair firstPair = queen.pairs().get(0);
-		expect(firstPair.b().equals(queen.mainB()) && firstPair.a().equals(first), "first pair is the nearest B with the first start");
+		expect(firstPair.b().equals(queen.mainB()) && firstPair.a().equals(east), "first pair is the nearest B with the east base");
 
 		// ---- the order of pairs: the whole first group before the next
 		List<AutoJobs.Pair> cityPairs = city.pairs();

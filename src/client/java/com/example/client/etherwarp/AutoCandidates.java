@@ -85,36 +85,6 @@ public final class AutoCandidates {
         return sorted(result, end);
     }
 
-    /**
-     * Blocks in square rings around {@code center} (ring radius = the larger of |dx| and dz), for radii
-     * {@code minRadius}, {@code minRadius + radiusStep} ... up to {@code maxRadius}. NEVER north of the centre
-     * (north is -z, so dz is never negative) and never below it in y (up to {@code yUp} in steps of {@code yStep}).
-     * Inner rings first; within a ring the blocks straight east, south and west come first. Used for the Goblin
-     * Holdout, where the route to the queen may start 11 blocks out from the king but not on the north side.
-     */
-    public static List<Pos> ringsNotNorth(Pos center, int minRadius, int maxRadius, int radiusStep, int yStep, int yUp) {
-        List<Pos> result = new ArrayList<>();
-        for (int r = minRadius; r <= maxRadius; r += radiusStep) {
-            for (int dz = 0; dz <= r; dz++) {
-                for (int dx = -r; dx <= r; dx++) {
-                    if (Math.max(Math.abs(dx), dz) != r) {
-                        continue;
-                    }
-                    for (int dy = 0; dy <= yUp; dy += yStep) {
-                        result.add(center.offset(dx, dy, dz));
-                    }
-                }
-            }
-        }
-        result.sort(Comparator
-                .comparingInt((Pos p) -> Math.max(Math.abs(p.x() - center.x()), p.z() - center.z()))
-                .thenComparingLong((Pos p) -> (long) (p.x() - center.x()) * (p.x() - center.x()) + (long) (p.z() - center.z()) * (p.z() - center.z()))
-                .thenComparingInt(Pos::y)
-                .thenComparingInt(Pos::x)
-                .thenComparingInt(Pos::z));
-        return List.copyOf(result);
-    }
-
     /** The union of two candidate lists without duplicates, nearest to {@code start} first. */
     public static List<Pos> merge(Pos start, List<Pos> first, List<Pos> second) {
         java.util.LinkedHashSet<Pos> all = new java.util.LinkedHashSet<>(first);

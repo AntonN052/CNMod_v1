@@ -8,7 +8,7 @@ import java.util.List;
  * Change the lists here to change what counts.
  *
  * <p>Covered: every glass block (stained, tinted, panes), every prismarine block, the dirt family
- * (dirt, coarse dirt, rooted dirt, dirt path, grass block, podzol, mycelium) and everything made of wood
+ * (dirt, coarse dirt, rooted dirt, dirt path, grass block, podzol, mycelium), every sandstone block (anything with `sandstone` in the name: plain, chiseled, cut, smooth, red, and their slabs, stairs and walls; plain sand does not count) and everything made of wood
  * (logs, wood, planks, slabs, stairs, fences, fence gates, doors, trapdoors, signs, buttons, pressure plates,
  * also stripped, and the nether stems and hyphae), and every kind of leaves (anything ending in
  * {@code _leaves}, including azalea and mangrove). Saplings are NOT counted.
@@ -32,7 +32,8 @@ public final class UnbreakableBlocks {
     public static boolean matches(String blockId) {
         String name = blockId.substring(blockId.indexOf(':') + 1);
 
-        if (name.contains("glass") || name.contains("prismarine") || name.contains("dirt") || name.endsWith("_leaves")) {
+        if (name.contains("glass") || name.contains("prismarine") || name.contains("dirt") || name.endsWith("_leaves")
+                || name.contains("sandstone")) {
             return true;
         }
         if (DIRT_NAMES.contains(name)) {
