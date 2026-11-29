@@ -163,6 +163,12 @@ public final class AutoRoute {
 
     // ---------------------------------------------------------------- search
 
+    /** Once a route with a comfortable aim is found, keep looking this many more tries for a fully verified one. */
+    private static final int VERIFY_EXTRA = 100;
+
+    private record Pair(Pos a, Pos b) {
+    }
+
     private static void start(Pos scan, Consumer<Component> feedback) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) {
@@ -173,47 +179,70 @@ public final class AutoRoute {
         Pos b = JungleTemple.fishingRod(scan);
         List<Pos> starts = JungleTemple.startCandidates();
 
+        // First the exact B with every start block; only if that gives nothing, B moved by up to 2 blocks
+        // with the nearest start blocks.
+        List<Pair> pairs = new ArrayList<>();
+        for (Pos a : starts) {
+            pairs.add(new Pair(a, b));
+        }
+        for (Pos end : JungleTemple.endVariants(b)) {
+            for (int i = 0; i < Math.min(JungleTemple.END_VARIANT_STARTS, starts.size()); i++) {
+                pairs.add(new Pair(starts.get(i), end));
+            }
+        }
+
         feedback.accept(Component.literal("Auto: scanner reported the Temple at " + scan + ". Left guardian " + guardian
                 + ", Fishing rod (point B) " + b + "."));
-        feedback.accept(Component.literal("Auto: searching " + starts.size() + " start blocks near " + JungleTemple.START
-                + " (x and z never above it, y within " + JungleTemple.START_VERTICAL_REACH + ") ..."));
+        feedback.accept(Component.literal("Auto: searching " + starts.size() + " start blocks around " + JungleTemple.START
+                + " (x and z never above it, y never below it), then B moved up to " + JungleTemple.END_REACH
+                + " blocks if needed (" + pairs.size() + " tries at most) ..."));
 
         int mine = ++generation;
-        next(feedback, level, b, starts, 0, new AutoPick(), mine);
+        next(feedback, level, pairs, 0, new AutoPick(), new AutoPick(), -1, mine);
     }
 
-    private static void next(Consumer<Component> feedback, ClientLevel level, Pos b, List<Pos> starts, int index,
-                             AutoPick pick, int mine) {
+    private static void next(Consumer<Component> feedback, ClientLevel level, List<Pair> pairs, int index,
+                             AutoPick strict, AutoPick lenient, int lenientFoundAt, int mine) {
         if (isStale(level, mine)) {
             return;
         }
-        if (index >= starts.size()) {
-            finish(feedback, b, starts.size(), pick);
+        boolean enough = lenientFoundAt >= 0 && index - lenientFoundAt >= VERIFY_EXTRA;
+        if (index >= pairs.size() || enough) {
+            finish(feedback, index, strict, lenient);
             return;
         }
         if (index > 0 && index % PROGRESS_EVERY == 0) {
-            feedback.accept(Component.literal("Auto: still searching ... " + index + " of " + starts.size() + " tried."));
+            feedback.accept(Component.literal("Auto: still searching ... " + index + " of " + pairs.size() + " tried."));
         }
 
-        Pos a = starts.get(index);
+        Pair pair = pairs.get(index);
         CompletableFuture
-                .supplyAsync(() -> EtherwarpPlanner.plans(a, b))
+                .supplyAsync(() -> EtherwarpPlanner.plans(pair.a(), pair.b()))
                 .thenAcceptAsync(plans -> {
                     if (isStale(level, mine)) {
                         return;
                     }
-                    // Game thread: the world is read here. Only plans whose line of sight is free of unbreakable blocks count.
-                    List<EtherwarpPlan> clear = new ArrayList<>();
+                    // Game thread: the world is read here. "Strict" counts a block in an unloaded chunk as an obstacle,
+                    // "lenient" does not (the route is then clear everywhere it could be checked).
+                    List<EtherwarpPlan> strictClear = new ArrayList<>();
+                    List<EtherwarpPlan> lenientClear = new ArrayList<>();
                     for (EtherwarpPlan plan : plans) {
-                        if (RouteObstacles.find(plan, RouteSearch::isObstacle).isEmpty()) {
-                            clear.add(plan);
+                        if (RouteObstacles.find(plan, RouteSearch::isObstacleIgnoringUnloaded).isEmpty()) {
+                            lenientClear.add(plan);
+                            if (RouteObstacles.find(plan, RouteSearch::isObstacle).isEmpty()) {
+                                strictClear.add(plan);
+                            }
                         }
                     }
-                    if (!clear.isEmpty() && pick.offer(a, clear)) {
-                        finish(feedback, b, index + 1, pick);
+                    if (!strictClear.isEmpty() && strict.offer(pair.a(), strictClear)) {
+                        finish(feedback, index + 1, strict, lenient);
                         return;
                     }
-                    next(feedback, level, b, starts, index + 1, pick, mine);
+                    int found = lenientFoundAt;
+                    if (!lenientClear.isEmpty() && lenient.offer(pair.a(), lenientClear) && found < 0) {
+                        found = index;
+                    }
+                    next(feedback, level, pairs, index + 1, strict, lenient, found, mine);
                 }, GAME_THREAD)
                 .exceptionally(error -> {
                     GAME_THREAD.execute(() -> feedback.accept(Component.literal("Auto: search failed: " + error)));
@@ -221,20 +250,42 @@ public final class AutoRoute {
                 });
     }
 
-    private static void finish(Consumer<Component> feedback, Pos b, int tried, AutoPick pick) {
-        AutoPick.Choice choice = pick.best();
+    private static void finish(Consumer<Component> feedback, int tried, AutoPick strict, AutoPick lenient) {
+        // Preference: verified and comfortable, then comfortable but partly unverified, then the tight ones.
+        AutoPick chosen;
+        boolean verified;
+        if (strict.isComfortable()) {
+            chosen = strict;
+            verified = true;
+        } else if (lenient.isComfortable()) {
+            chosen = lenient;
+            verified = false;
+        } else if (strict.best() != null) {
+            chosen = strict;
+            verified = true;
+        } else {
+            chosen = lenient;
+            verified = false;
+        }
+
+        AutoPick.Choice choice = chosen.best();
         if (choice == null) {
-            feedback.accept(Component.literal("Auto: none of the " + tried + " start blocks has a clear line of sight to " + b
-                    + ". Blocks in chunks that are not loaded count as obstacles, so get closer and run /cnm auto again."));
+            feedback.accept(Component.literal("Auto: no route found among " + tried + " tries (every one has an unbreakable block on the line of sight)."
+                    + " Try /cnm auto again from another spot, or set A and B by hand."));
             return;
         }
 
-        RouteState.a = choice.a();
+        Pos a = choice.a();
+        Pos b = choice.plans().get(0).nodes().getLast();
+        RouteState.a = a;
         RouteState.b = b;
-        feedback.accept(Component.literal("Auto: " + (pick.isComfortable() ? "start block" : "best start block found (the aim is tight)")
-                + " A = " + choice.a() + " after " + tried + " tries, B = " + b + "."));
-        RouteActions.report(feedback, choice.a(), b, choice.plans());
-        feedback.accept(Component.literal("Line check: no unbreakable blocks on the line of sight."));
+        feedback.accept(Component.literal("Auto: " + (chosen.isComfortable() ? "start block" : "best start block found (the aim is tight)")
+                + " A = " + a + " after " + tried + " tries, B = " + b + "."));
+        RouteActions.report(feedback, a, b, choice.plans());
+        feedback.accept(Component.literal(verified
+                ? "Line check: no unbreakable blocks on the line of sight."
+                : "Line check: no unbreakable blocks where the world is loaded, but parts of the line are in chunks that are NOT loaded "
+                        + "and could not be checked. Walk closer and run /cnm plan to verify."));
     }
 
     /** True if a newer search or /cnm auto off has started, or the world has changed. */

@@ -58,15 +58,13 @@ public class AutoCheck {
 		List<Pos> starts = JungleTemple.startCandidates();
 		Pos start = JungleTemple.START;
 		expect(starts.get(0).equals(start), "the first candidate is the start block itself");
-		int expected = (JungleTemple.START_REACH / JungleTemple.START_STEP + 1) * (JungleTemple.START_REACH / JungleTemple.START_STEP + 1)
-				* (2 * JungleTemple.START_VERTICAL_REACH / JungleTemple.START_VERTICAL_STEP + 1);
-		expect(starts.size() == expected, "candidate count is " + starts.size() + " (expected " + expected + ")");
+		expect(starts.size() == 1271, "candidate count is " + starts.size() + " (expected 1271: fine grid 147 + coarse grid 1156 - 32 shared)");
 		expect(new HashSet<>(starts).size() == starts.size(), "no duplicate candidates");
 		boolean rules = true;
 		for (Pos p : starts) {
-			rules &= p.x() <= start.x() && p.z() <= start.z() && Math.abs(p.y() - start.y()) <= 8;
+			rules &= p.x() <= start.x() && p.z() <= start.z() && p.y() >= start.y() && p.y() <= start.y() + 24;
 		}
-		expect(rules, "every candidate has x <= 461, z <= 457 and y within 8 of 123");
+		expect(rules, "every candidate has x <= 461, z <= 457 and y from 123 up to 147 (never below)");
 		boolean sorted = true;
 		long previous = -1;
 		for (Pos p : starts) {
@@ -77,6 +75,16 @@ public class AutoCheck {
 		}
 		expect(sorted, "candidates are ordered nearest to the start first");
 		expect(starts.equals(JungleTemple.startCandidates()), "the order is the same every time");
+		expect(starts.stream().anyMatch(p -> p.x() <= start.x() - 100), "the search reaches at least 100 blocks away in x");
+		Pos endB = JungleTemple.fishingRod(new Pos(218, 116, 307));
+		List<Pos> ends = JungleTemple.endVariants(endB);
+		boolean endsOk = ends.size() == 124 && !ends.contains(endB);
+		for (Pos e : ends) {
+			endsOk &= Math.abs(e.x() - endB.x()) <= 2 && Math.abs(e.y() - endB.y()) <= 2 && Math.abs(e.z() - endB.z()) <= 2;
+		}
+		expect(endsOk, "B variants: 124 blocks within 2 of B in each axis, never B itself");
+		expect(ends.get(0).equals(endB.offset(0, 0, -1)) || Math.abs(ends.get(0).x() - endB.x()) + Math.abs(ends.get(0).y() - endB.y()) + Math.abs(ends.get(0).z() - endB.z()) == 1,
+				"the nearest B variant is one block away");
 		expect(AutoCandidates.startsNear(new Pos(10, 64, 10), 4, 0, 4, 0).equals(List.of(new Pos(10, 64, 10))), "reach 0 gives only the start");
 
 		// ---- the choice between candidates

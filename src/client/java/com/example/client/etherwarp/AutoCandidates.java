@@ -39,4 +39,51 @@ public final class AutoCandidates {
         long dz = a.z() - b.z();
         return dx * dx + dy * dy + dz * dz;
     }
+
+    /**
+     * Blocks at or ABOVE {@code start} in y (never below, in steps of {@code verticalStep} up to {@code verticalUp}),
+     * with x and z equal or lower (steps of {@code horizontalStep} up to {@code horizontalReach}). Nearest first.
+     */
+    public static List<Pos> startsAbove(Pos start, int horizontalStep, int horizontalReach, int verticalStep, int verticalUp) {
+        List<Pos> result = new ArrayList<>();
+        for (int dx = 0; dx <= horizontalReach; dx += horizontalStep) {
+            for (int dz = 0; dz <= horizontalReach; dz += horizontalStep) {
+                for (int dy = 0; dy <= verticalUp; dy += verticalStep) {
+                    result.add(start.offset(-dx, dy, -dz));
+                }
+            }
+        }
+        return sorted(result, start);
+    }
+
+    /** The union of two candidate lists without duplicates, nearest to {@code start} first. */
+    public static List<Pos> merge(Pos start, List<Pos> first, List<Pos> second) {
+        java.util.LinkedHashSet<Pos> all = new java.util.LinkedHashSet<>(first);
+        all.addAll(second);
+        return sorted(new ArrayList<>(all), start);
+    }
+
+    /** Every block within {@code reach} of {@code end} in each axis, except {@code end} itself, nearest first. */
+    public static List<Pos> around(Pos end, int reach) {
+        List<Pos> result = new ArrayList<>();
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dy = -reach; dy <= reach; dy++) {
+                for (int dz = -reach; dz <= reach; dz++) {
+                    if (dx != 0 || dy != 0 || dz != 0) {
+                        result.add(end.offset(dx, dy, dz));
+                    }
+                }
+            }
+        }
+        return sorted(result, end);
+    }
+
+    private static List<Pos> sorted(List<Pos> list, Pos origin) {
+        list.sort(Comparator
+                .comparingLong((Pos p) -> squaredDistance(p, origin))
+                .thenComparingInt(Pos::y)
+                .thenComparingInt(Pos::x)
+                .thenComparingInt(Pos::z));
+        return List.copyOf(list);
+    }
 }

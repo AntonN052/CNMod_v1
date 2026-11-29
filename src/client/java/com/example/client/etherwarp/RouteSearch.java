@@ -135,6 +135,22 @@ public final class RouteSearch {
         return UnbreakableBlocks.matches(blockId(level, blockPos));
     }
 
+    /**
+     * Like {@link #isObstacle} but a block in an unloaded chunk is NOT an obstacle. Used by /cnm auto as a second
+     * opinion: a route that is clear everywhere it can be checked, with parts of the line still unverified.
+     */
+    static boolean isObstacleIgnoringUnloaded(Pos pos) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) {
+            return false;
+        }
+        BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
+        if (!level.hasChunkAt(blockPos)) {
+            return false;
+        }
+        return UnbreakableBlocks.matches(blockId(level, blockPos));
+    }
+
     private static String blockId(ClientLevel level, BlockPos pos) {
         return BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
     }
