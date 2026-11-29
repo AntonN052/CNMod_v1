@@ -43,17 +43,76 @@ public final class AutoCandidates {
     /**
      * Blocks at or ABOVE {@code start} in y (never below, in steps of {@code verticalStep} up to {@code verticalUp}),
      * with x and z equal or lower (steps of {@code horizontalStep} up to {@code horizontalReach}). Nearest first.
+     * This is the north-west (jungle) rule; see {@link #startsOutward} for the other corners.
      */
     public static List<Pos> startsAbove(Pos start, int horizontalStep, int horizontalReach, int verticalStep, int verticalUp) {
+        return startsOutward(start, -1, -1, horizontalStep, horizontalReach, verticalStep, verticalUp);
+    }
+
+    /**
+     * Like {@link #startsAbove} for any corner: x moves only in direction {@code xDir} (+1 or -1) from the start,
+     * z only in direction {@code zDir}, y only up. In every corner the directions point away from the middle of
+     * the Crystal Hollows (north-west: -1, -1; south-west: -1, +1; south-east: +1, +1). Nearest first.
+     */
+    public static List<Pos> startsOutward(Pos start, int xDir, int zDir, int horizontalStep, int horizontalReach,
+                                          int verticalStep, int verticalUp) {
         List<Pos> result = new ArrayList<>();
         for (int dx = 0; dx <= horizontalReach; dx += horizontalStep) {
             for (int dz = 0; dz <= horizontalReach; dz += horizontalStep) {
                 for (int dy = 0; dy <= verticalUp; dy += verticalStep) {
-                    result.add(start.offset(-dx, dy, -dz));
+                    result.add(start.offset(xDir * dx, dy, zDir * dz));
                 }
             }
         }
         return sorted(result, start);
+    }
+
+    /**
+     * Alternatives for an end block: every block within {@code xzReach} sideways, from {@code yDown} below to
+     * {@code yUp} above, in steps of {@code yStep} in y, except the block itself. Nearest first.
+     */
+    public static List<Pos> variants(Pos end, int xzReach, int yDown, int yUp, int yStep) {
+        List<Pos> result = new ArrayList<>();
+        for (int dx = -xzReach; dx <= xzReach; dx++) {
+            for (int dz = -xzReach; dz <= xzReach; dz++) {
+                for (int dy = -yDown; dy <= yUp; dy++) {
+                    if (dy % yStep == 0 && (dx != 0 || dy != 0 || dz != 0)) {
+                        result.add(end.offset(dx, dy, dz));
+                    }
+                }
+            }
+        }
+        return sorted(result, end);
+    }
+
+    /**
+     * Blocks in square rings around {@code center} (ring radius = the larger of |dx| and dz), for radii
+     * {@code minRadius}, {@code minRadius + radiusStep} ... up to {@code maxRadius}. NEVER north of the centre
+     * (north is -z, so dz is never negative) and never below it in y (up to {@code yUp} in steps of {@code yStep}).
+     * Inner rings first; within a ring the blocks straight east, south and west come first. Used for the Goblin
+     * Holdout, where the route to the queen may start 11 blocks out from the king but not on the north side.
+     */
+    public static List<Pos> ringsNotNorth(Pos center, int minRadius, int maxRadius, int radiusStep, int yStep, int yUp) {
+        List<Pos> result = new ArrayList<>();
+        for (int r = minRadius; r <= maxRadius; r += radiusStep) {
+            for (int dz = 0; dz <= r; dz++) {
+                for (int dx = -r; dx <= r; dx++) {
+                    if (Math.max(Math.abs(dx), dz) != r) {
+                        continue;
+                    }
+                    for (int dy = 0; dy <= yUp; dy += yStep) {
+                        result.add(center.offset(dx, dy, dz));
+                    }
+                }
+            }
+        }
+        result.sort(Comparator
+                .comparingInt((Pos p) -> Math.max(Math.abs(p.x() - center.x()), p.z() - center.z()))
+                .thenComparingLong((Pos p) -> (long) (p.x() - center.x()) * (p.x() - center.x()) + (long) (p.z() - center.z()) * (p.z() - center.z()))
+                .thenComparingInt(Pos::y)
+                .thenComparingInt(Pos::x)
+                .thenComparingInt(Pos::z));
+        return List.copyOf(result);
     }
 
     /** The union of two candidate lists without duplicates, nearest to {@code start} first. */

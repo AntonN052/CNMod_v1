@@ -88,6 +88,7 @@ public final class RouteActions {
 
 	public static boolean clear(Consumer<Component> feedback) {
 		AutoRoute.cancel(); // also stops a running /cnm auto search
+		AutoRoute.forget(); // and drops its finished routes
 		RouteState.clear();
 		feedback.accept(Component.literal("Route cleared."));
 		return true;
@@ -150,7 +151,7 @@ public final class RouteActions {
 		}
 	}
 
-	private static void describe(Consumer<Component> feedback, String title, EtherwarpPlan plan) {
+	static void describe(Consumer<Component> feedback, String title, EtherwarpPlan plan) {
 		feedback.accept(Component.literal(title + ": " + plan.hops() + " warps. Hold yaw " + angle(plan.yaw())
 				+ ", pitch " + angle(plan.pitch()) + " (as shown on F3) for every warp. Aim tolerance about +-"
 				+ format(plan.toleranceDegrees()) + " degrees."));

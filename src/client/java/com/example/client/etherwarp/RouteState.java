@@ -17,9 +17,17 @@ public final class RouteState {
 	/** Fewest-hops plan first, then the extra-hop alternative if there is one. Empty if not planned yet. */
 	public static volatile List<EtherwarpPlan> plans = List.of();
 
+	/** A finished route that is drawn in addition to the main one (used by /cnm auto when several are ready). */
+	public record Extra(String name, Pos a, Pos b, List<EtherwarpPlan> plans) {
+	}
+
+	/** Extra routes drawn at the same time as the main one. Replaced as a whole, never changed in place. */
+	public static volatile List<Extra> extras = List.of();
+
 	public static void clear() {
 		a = null;
 		b = null;
 		plans = List.of();
+		extras = List.of();
 	}
 }

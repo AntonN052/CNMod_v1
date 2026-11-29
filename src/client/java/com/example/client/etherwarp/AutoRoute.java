@@ -1,8 +1,13 @@
 package com.example.client.etherwarp;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -16,24 +21,32 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /**
- * {@code /cnm auto}: reads the structure scanner's chat message and sets up the route by itself, so no blocks have
- * to be selected. So far only the jungle temple is supported (see {@link JungleTemple} for the rules).
+ * {@code /cnm auto}: reads the structure scanner's chat messages and sets up the routes by itself, so no blocks
+ * have to be selected. Supported so far (see {@link AutoJobs} for the rules of each):
+ * the jungle temple ({@code Temple}), the goblin king and the goblin queen ({@code King}, {@code Queen}; the
+ * route to the queen starts next to the king, so it needs both) and the precursor city ({@code City}). The
+ * north-east corner is done by hand.
  *
- * <p>Flow: the chat hook ({@code ChatComponentMixin}) passes every system message to {@link #onChatMessage}. A line
- * like {@code Odin >> Temple found at 500, 112, 294} (see {@link ScanMessages}) gives point B (the Fishing rod
- * waypoint, worked out from the scanner's coordinates). Point A is searched for among
- * {@link JungleTemple#startCandidates()}: each candidate is planned on a background thread, its line of sight is
- * checked for unbreakable blocks on the game thread (the same check as /cnm plan), and {@link AutoPick} decides which
- * one wins. The result goes into {@link RouteState}, so the overlay, the aim sound and /cnm save work as usual.
+ * <p>Flow: the chat hook passes every system message to {@link #onChatMessage} (through {@link ChatEvents}). A line
+ * like {@code Odin >> Temple found at 500, 112, 294} (see {@link ScanMessages}) is remembered for this world and,
+ * while auto is on, turns into a {@link AutoJobs.Job}. Jobs run ONE AT A TIME (planning is the heavy part), the
+ * one whose end block is nearest to the player first, because the world around the player is loaded and so the
+ * line of sight can be verified. Several scanner results can arrive in any order and are all handled.
  *
- * <p>While auto is off, the coordinates are still remembered (for this world), so {@code /cnm auto} can use a
- * message that arrived earlier. The memory is dropped when the world changes (a new lobby).
+ * <p>Each job tries its (A, B) pairs in order: a plan is made on a background thread, its line of sight is checked
+ * for unbreakable blocks on the game thread (the same check as /cnm plan), and {@link AutoPick} decides which wins.
+ * Every finished route stays: the first is the main route (so /cnm save and the aim sound work as for a hand-made
+ * route), every later one goes into {@link RouteState#extras}, and ALL of them are drawn at the same time.
  *
- * <p>Any manual change of A or B, /cnm plan, /cnm clear, /cnm auto off, or a world change stops a search that is
- * running ({@link #cancel()}).
+ * <p>While auto is off, the scanner results are still remembered (for this world), so {@code /cnm auto} can use
+ * messages that arrived earlier. The memory is dropped when the world changes (a new lobby).
+ *
+ * <p>Any manual change of A or B, /cnm plan, /cnm clear, /cnm auto off, or a world change stops what is running
+ * and empties the queue ({@link #cancel()}); /cnm clear also drops the finished routes ({@link #forget()}).
  */
 public final class AutoRoute {
     private AutoRoute() {
@@ -41,23 +54,40 @@ public final class AutoRoute {
 
     private static final Executor GAME_THREAD = task -> Minecraft.getInstance().execute(task);
 
-    /** Print a progress line every this many candidates. */
+    /** Print a progress line every this many pairs. */
     private static final int PROGRESS_EVERY = 50;
+
+    /** Once a route with a comfortable aim is found but not fully verified, keep looking this many more tries for a verified one. */
+    private static final int VERIFY_EXTRA = 100;
 
     /** The same scanner line can reach the hook more than once (chat methods that call each other). */
     private static final long DUPLICATE_WINDOW_NANOS = 2_000_000_000L;
 
+    /** The scanner names that have a job (lower case). */
+    private static final Set<String> SUPPORTED = Set.of("temple", "king", "queen", "city");
+
     /** Whether a scanner message starts a search by itself. Game thread only. */
     private static boolean enabled;
 
-    /** The scanner's Temple coordinates, and the world they were seen in. Game thread only. */
-    private static Pos rememberedTemple;
-    private static ClientLevel rememberedIn;
+    /** The scanner's coordinates per structure (lower case name), and the world they were seen in. Game thread only. */
+    private static final Map<String, Pos> scans = new HashMap<>();
+    private static ClientLevel scansIn;
 
-    private static Pos lastHandled;
+    private record Result(String name, Pos a, Pos b, List<EtherwarpPlan> plans, boolean verified, boolean comfortable) {
+    }
+
+    /** Finished routes in the order they finished; the first one is the main route. Game thread only. */
+    private static final Map<String, Result> results = new LinkedHashMap<>();
+
+    /** Jobs waiting for their turn, and whether one is running now. Game thread only. */
+    private static final List<AutoJobs.Job> pending = new ArrayList<>();
+    private static boolean running;
+    private static String runningName;
+
+    private static String lastHandled;
     private static long lastHandledAt;
 
-    /** Number of the newest search. An older one sees a different number and stops. Game thread only. */
+    /** Number of the newest search state. Older chains see a different number and stop. Game thread only. */
     private static int generation;
 
     /** Chat messages that have reached the hook since start-up. Lets /cnm auto say if the hook is not working. */
@@ -65,7 +95,8 @@ public final class AutoRoute {
 
     public static void register() {
         ChatEvents.register(AutoRoute::onChatMessage); // the chat hook reaches us through ChatEvents
-        CnmFunctions.register("auto", "Auto route (jungle temple)", () -> enable(RouteActions::chat));
+
+        CnmFunctions.register("auto", "Auto route (scanner structures)", () -> enable(RouteActions::chat));
         CnmFunctions.register("auto_off", "Stop auto route", () -> disable(RouteActions::chat));
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, commandBuildContext) -> {
@@ -79,11 +110,10 @@ public final class AutoRoute {
             }
         });
 
-        // A new world (another lobby) has everything somewhere else: forget the old coordinates.
+        // A new world (another lobby) has everything somewhere else: forget the old coordinates and routes.
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (rememberedIn != null && client.level != rememberedIn) {
-                rememberedTemple = null;
-                rememberedIn = null;
+            if (scansIn != null && client.level != scansIn) {
+                resetWorld();
             }
         });
     }
@@ -94,13 +124,13 @@ public final class AutoRoute {
         enabled = true;
         Minecraft client = Minecraft.getInstance();
 
-        if (rememberedTemple != null && client.level != null && rememberedIn == client.level) {
-            feedback.accept(Component.literal("Auto is on. Using the Temple coordinates already seen in this world: " + rememberedTemple + "."));
-            start(rememberedTemple, feedback);
+        if (!scans.isEmpty() && client.level != null && scansIn == client.level) {
+            feedback.accept(Component.literal("Auto is on. Using what the scanner already reported in this world: " + describeScans() + "."));
+            scheduleKnown(feedback);
             return true;
         }
 
-        feedback.accept(Component.literal("Auto is on. Waiting for the scanner message (\"Odin >> Temple found at x, y, z\")."));
+        feedback.accept(Component.literal("Auto is on. Waiting for scanner messages (\"Odin >> Temple/King/Queen/City found at x, y, z\")."));
         if (messagesSeen.get() == 0) {
             feedback.accept(Component.literal("Note: no chat message has reached the mod's chat hook yet. If the scanner message never triggers anything, "
                     + "the hook does not work in this Minecraft version; set A and B by hand instead."));
@@ -115,9 +145,26 @@ public final class AutoRoute {
         return true;
     }
 
-    /** Stops a search that is running. Called when the player changes the route by hand. */
+    /** Stops what is running and empties the queue. Called when the player changes the route by hand. */
     public static void cancel() {
         generation++;
+        pending.clear();
+        running = false;
+        runningName = null;
+    }
+
+    /** Drops the finished routes (the player cleared the route). The scanner results are kept. */
+    public static void forget() {
+        results.clear();
+        RouteState.extras = List.of();
+    }
+
+    private static void resetWorld() {
+        scans.clear();
+        scansIn = null;
+        results.clear();
+        RouteState.extras = List.of();
+        cancel();
     }
 
     // ---------------------------------------------------------------- chat
@@ -133,90 +180,138 @@ public final class AutoRoute {
         if (found.isEmpty()) {
             return;
         }
-        // Other structures are not supported yet and are ignored without a word (the scanner reports several).
-        if (!found.get().name().equalsIgnoreCase("Temple")) {
+        String name = found.get().name().toLowerCase(Locale.ROOT);
+        // Other structures are not supported and are ignored without a word (the scanner reports several).
+        if (!SUPPORTED.contains(name)) {
             return;
         }
 
-        Pos scan = found.get().pos();
-        Minecraft.getInstance().execute(() -> onTemple(scan));
+        Pos pos = found.get().pos();
+        Minecraft.getInstance().execute(() -> onScan(name, pos));
     }
 
-    private static void onTemple(Pos scan) {
+    private static void onScan(String name, Pos pos) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) {
             return;
         }
 
         long now = System.nanoTime();
-        if (scan.equals(lastHandled) && now - lastHandledAt < DUPLICATE_WINDOW_NANOS) {
+        String key = name + " " + pos;
+        if (key.equals(lastHandled) && now - lastHandledAt < DUPLICATE_WINDOW_NANOS) {
             return;
         }
-        lastHandled = scan;
+        lastHandled = key;
         lastHandledAt = now;
 
-        rememberedTemple = scan;
-        rememberedIn = client.level;
-        if (enabled) {
-            start(scan, RouteActions::chat);
+        if (scansIn != null && scansIn != client.level) {
+            resetWorld();
         }
+        scansIn = client.level;
+        scans.put(name, pos);
+
+        if (enabled) {
+            Consumer<Component> feedback = RouteActions::chat;
+            feedback.accept(Component.literal("Auto: scanner reported the " + label(name) + " at " + pos + "."));
+            scheduleFor(name, feedback);
+        }
+    }
+
+    // ---------------------------------------------------------------- queue
+
+    /** Queues everything that can be worked out from what the scanner has reported so far. */
+    private static void scheduleKnown(Consumer<Component> feedback) {
+        for (String name : new String[] {"temple", "city", "king", "queen"}) {
+            if (scans.containsKey(name)) {
+                scheduleFor(name, feedback);
+            }
+        }
+    }
+
+    private static void scheduleFor(String name, Consumer<Component> feedback) {
+        switch (name) {
+            case "temple" -> schedule(AutoJobs.temple(scans.get("temple")), feedback);
+            case "city" -> schedule(AutoJobs.city(scans.get("city")), feedback);
+            case "king" -> {
+                schedule(AutoJobs.king(scans.get("king")), feedback);
+                if (scans.containsKey("queen")) {
+                    schedule(AutoJobs.queen(scans.get("king"), scans.get("queen")), feedback);
+                }
+            }
+            case "queen" -> {
+                if (scans.containsKey("king")) {
+                    schedule(AutoJobs.queen(scans.get("king"), scans.get("queen")), feedback);
+                } else {
+                    feedback.accept(Component.literal("Auto: the route to the Goblin queen starts next to the Goblin king, so it waits for the King scan."));
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static void schedule(AutoJobs.Job job, Consumer<Component> feedback) {
+        if (running && job.name().equals(runningName)) {
+            return; // already being worked on
+        }
+        pending.removeIf(other -> other.name().equals(job.name()));
+        pending.add(job);
+        pump(feedback);
+    }
+
+    /** Starts the next job if none is running: the one whose end block is nearest to the player. */
+    private static void pump(Consumer<Component> feedback) {
+        ClientLevel level = Minecraft.getInstance().level;
+        if (running || pending.isEmpty() || level == null) {
+            return;
+        }
+
+        AutoJobs.Job next = pending.get(0);
+        BlockPos player = Minecraft.getInstance().player == null ? null : Minecraft.getInstance().player.blockPosition();
+        if (player != null) {
+            long best = Long.MAX_VALUE;
+            for (AutoJobs.Job job : pending) {
+                Pos b = job.mainB();
+                long dx = b.x() - player.getX();
+                long dy = b.y() - player.getY();
+                long dz = b.z() - player.getZ();
+                long distance = dx * dx + dy * dy + dz * dz;
+                if (distance < best) {
+                    best = distance;
+                    next = job;
+                }
+            }
+        }
+        pending.remove(next);
+        running = true;
+        runningName = next.name();
+        startJob(next, level, feedback);
     }
 
     // ---------------------------------------------------------------- search
 
-    /** Once a route with a comfortable aim is found, keep looking this many more tries for a fully verified one. */
-    private static final int VERIFY_EXTRA = 100;
-
-    private record Pair(Pos a, Pos b) {
+    private static void startJob(AutoJobs.Job job, ClientLevel level, Consumer<Component> feedback) {
+        List<AutoJobs.Pair> pairs = job.pairs();
+        feedback.accept(Component.literal("Auto: " + job.name() + ": B = " + job.mainB() + ", searching " + job.starts().size()
+                + " start blocks (" + pairs.size() + " tries at most) ..."));
+        next(feedback, level, job, pairs, 0, new AutoPick(), new AutoPick(), -1, generation);
     }
 
-    private static void start(Pos scan, Consumer<Component> feedback) {
-        ClientLevel level = Minecraft.getInstance().level;
-        if (level == null) {
-            return;
-        }
-
-        Pos guardian = JungleTemple.leftGuardian(scan);
-        Pos b = JungleTemple.fishingRod(scan);
-        List<Pos> starts = JungleTemple.startCandidates();
-
-        // First the exact B with every start block; only if that gives nothing, B moved by up to 2 blocks
-        // with the nearest start blocks.
-        List<Pair> pairs = new ArrayList<>();
-        for (Pos a : starts) {
-            pairs.add(new Pair(a, b));
-        }
-        for (Pos end : JungleTemple.endVariants(b)) {
-            for (int i = 0; i < Math.min(JungleTemple.END_VARIANT_STARTS, starts.size()); i++) {
-                pairs.add(new Pair(starts.get(i), end));
-            }
-        }
-
-        feedback.accept(Component.literal("Auto: scanner reported the Temple at " + scan + ". Left guardian " + guardian
-                + ", Fishing rod (point B) " + b + "."));
-        feedback.accept(Component.literal("Auto: searching " + starts.size() + " start blocks around " + JungleTemple.START
-                + " (x and z never above it, y never below it), then B moved up to " + JungleTemple.END_REACH
-                + " blocks if needed (" + pairs.size() + " tries at most) ..."));
-
-        int mine = ++generation;
-        next(feedback, level, pairs, 0, new AutoPick(), new AutoPick(), -1, mine);
-    }
-
-    private static void next(Consumer<Component> feedback, ClientLevel level, List<Pair> pairs, int index,
-                             AutoPick strict, AutoPick lenient, int lenientFoundAt, int mine) {
+    private static void next(Consumer<Component> feedback, ClientLevel level, AutoJobs.Job job, List<AutoJobs.Pair> pairs,
+                             int index, AutoPick strict, AutoPick lenient, int lenientFoundAt, int mine) {
         if (isStale(level, mine)) {
             return;
         }
         boolean enough = lenientFoundAt >= 0 && index - lenientFoundAt >= VERIFY_EXTRA;
         if (index >= pairs.size() || enough) {
-            finish(feedback, index, strict, lenient);
+            finish(feedback, level, job, index, strict, lenient, mine);
             return;
         }
         if (index > 0 && index % PROGRESS_EVERY == 0) {
-            feedback.accept(Component.literal("Auto: still searching ... " + index + " of " + pairs.size() + " tried."));
+            feedback.accept(Component.literal("Auto: " + job.name() + ": still searching ... " + index + " of " + pairs.size() + " tried."));
         }
 
-        Pair pair = pairs.get(index);
+        AutoJobs.Pair pair = pairs.get(index);
         CompletableFuture
                 .supplyAsync(() -> EtherwarpPlanner.plans(pair.a(), pair.b()))
                 .thenAcceptAsync(plans -> {
@@ -236,22 +331,29 @@ public final class AutoRoute {
                         }
                     }
                     if (!strictClear.isEmpty() && strict.offer(pair.a(), strictClear)) {
-                        finish(feedback, index + 1, strict, lenient);
+                        finish(feedback, level, job, index + 1, strict, lenient, mine);
                         return;
                     }
                     int found = lenientFoundAt;
                     if (!lenientClear.isEmpty() && lenient.offer(pair.a(), lenientClear) && found < 0) {
                         found = index;
                     }
-                    next(feedback, level, pairs, index + 1, strict, lenient, found, mine);
+                    next(feedback, level, job, pairs, index + 1, strict, lenient, found, mine);
                 }, GAME_THREAD)
                 .exceptionally(error -> {
-                    GAME_THREAD.execute(() -> feedback.accept(Component.literal("Auto: search failed: " + error)));
+                    GAME_THREAD.execute(() -> {
+                        feedback.accept(Component.literal("Auto: " + job.name() + ": search failed: " + error));
+                        done(feedback, mine);
+                    });
                     return null;
                 });
     }
 
-    private static void finish(Consumer<Component> feedback, int tried, AutoPick strict, AutoPick lenient) {
+    private static void finish(Consumer<Component> feedback, ClientLevel level, AutoJobs.Job job, int tried,
+                               AutoPick strict, AutoPick lenient, int mine) {
+        if (isStale(level, mine)) {
+            return;
+        }
         // Preference: verified and comfortable, then comfortable but partly unverified, then the tight ones.
         AutoPick chosen;
         boolean verified;
@@ -271,26 +373,75 @@ public final class AutoRoute {
 
         AutoPick.Choice choice = chosen.best();
         if (choice == null) {
-            feedback.accept(Component.literal("Auto: no route found among " + tried + " tries (every one has an unbreakable block on the line of sight)."
+            feedback.accept(Component.literal("Auto: " + job.name() + ": no route found among " + tried + " tries (every one has an unbreakable block on the line of sight)."
                     + " Try /cnm auto again from another spot, or set A and B by hand."));
+        } else {
+            publish(feedback, new Result(job.name(), choice.a(), choice.plans().get(0).nodes().getLast(), choice.plans(),
+                    verified, chosen.isComfortable()), tried);
+        }
+        done(feedback, mine);
+    }
+
+    /** The job is over (found something or not): let the next one in the queue start. */
+    private static void done(Consumer<Component> feedback, int mine) {
+        if (mine != generation) {
             return;
         }
+        running = false;
+        runningName = null;
+        pump(feedback);
+    }
 
-        Pos a = choice.a();
-        Pos b = choice.plans().get(0).nodes().getLast();
-        RouteState.a = a;
-        RouteState.b = b;
-        feedback.accept(Component.literal("Auto: " + (chosen.isComfortable() ? "start block" : "best start block found (the aim is tight)")
-                + " A = " + a + " after " + tried + " tries, B = " + b + "."));
-        RouteActions.report(feedback, a, b, choice.plans());
-        feedback.accept(Component.literal(verified
+    /** Stores a finished route and draws it: the first one as the main route, every later one as an extra. */
+    private static void publish(Consumer<Component> feedback, Result result, int tried) {
+        results.put(result.name(), result);
+        List<Result> all = new ArrayList<>(results.values());
+        boolean isMain = all.get(0) == result;
+
+        List<RouteState.Extra> extras = new ArrayList<>();
+        for (int i = 1; i < all.size(); i++) {
+            Result other = all.get(i);
+            extras.add(new RouteState.Extra(other.name(), other.a(), other.b(), other.plans()));
+        }
+        RouteState.extras = List.copyOf(extras);
+
+        feedback.accept(Component.literal("Auto: " + result.name() + ": " + (result.comfortable() ? "start block" : "best start block found (the aim is tight)")
+                + " A = " + result.a() + " after " + tried + " tries, B = " + result.b() + "."));
+        if (isMain) {
+            RouteState.a = result.a();
+            RouteState.b = result.b();
+            RouteActions.report(feedback, result.a(), result.b(), result.plans());
+        } else {
+            RouteActions.describe(feedback, result.name() + " (drawn together with the others)", result.plans().get(0));
+        }
+        feedback.accept(Component.literal(result.verified()
                 ? "Line check: no unbreakable blocks on the line of sight."
                 : "Line check: no unbreakable blocks where the world is loaded, but parts of the line are in chunks that are NOT loaded "
                         + "and could not be checked. Walk closer and run /cnm plan to verify."));
     }
 
-    /** True if a newer search or /cnm auto off has started, or the world has changed. */
+    /** True if a newer search state has started (cancel or world change), or the world has changed. */
     private static boolean isStale(ClientLevel level, int mine) {
         return mine != generation || Minecraft.getInstance().level != level;
+    }
+
+    // ---------------------------------------------------------------- text
+
+    private static String label(String name) {
+        return switch (name) {
+            case "temple" -> "Temple";
+            case "king" -> "Goblin king";
+            case "queen" -> "Goblin queen";
+            case "city" -> "Precursor city";
+            default -> name;
+        };
+    }
+
+    private static String describeScans() {
+        List<String> parts = new ArrayList<>();
+        for (Map.Entry<String, Pos> entry : scans.entrySet()) {
+            parts.add(label(entry.getKey()) + " " + entry.getValue());
+        }
+        return String.join(", ", parts);
     }
 }

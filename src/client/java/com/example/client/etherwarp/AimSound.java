@@ -93,6 +93,14 @@ public final class AimSound {
             targets.add(new Target(plan.yaw(), plan.pitch(), plan.toleranceDegrees()));
         }
 
+        // Finished /cnm auto routes that are drawn next to the main one count as well.
+        for (RouteState.Extra extra : RouteState.extras) {
+            if (standing.equals(extra.a()) && !extra.plans().isEmpty()) {
+                EtherwarpPlan plan = extra.plans().get(0);
+                targets.add(new Target(plan.yaw(), plan.pitch(), plan.toleranceDegrees()));
+            }
+        }
+
         // Not standing on any route's start block: reset, so the sound plays as soon as you step on one and aim right.
         activeTargets = List.copyOf(targets);
         if (targets.isEmpty()) {

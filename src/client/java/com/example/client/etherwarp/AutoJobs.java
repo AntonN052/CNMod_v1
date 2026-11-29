@@ -1,0 +1,160 @@
+package com.example.client.etherwarp;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * The search jobs of /cnm auto, one per route, built from the scanner's coordinates. No Minecraft dependencies
+ * (tested by dev/AutoJobsCheck.java).
+ *
+ * <p>A job is a list of start blocks (point A candidates, best first) and a list of end groups: each group is a
+ * point B and how many of the start blocks to try with it. The search goes through the groups in order, so the
+ * preferred B is tried with every start block before an alternative B is tried at all.
+ *
+ * <p>The Crystal Hollows is split in four quadrants around the middle (513, 513); every quadrant has one start
+ * block (measured by the player) and the search for A always moves AWAY from the middle (and never down):
+ * <pre>
+ *   north-west  jungle temple       461 123 457   x and z lower
+ *   north-east  (manual, no job)    560 120 459
+ *   south-west  goblin holdout      462 121 563   x lower, z higher
+ *   south-east  precursor city      560 120 563   x and z higher
+ * </pre>
+ * All the offsets below come from the player's measurements; the notes on each say from how many lobbies.
+ */
+public final class AutoJobs {
+    private AutoJobs() {
+    }
+
+    public static final Pos START_SOUTH_WEST = new Pos(462, 121, 563);
+    public static final Pos START_SOUTH_EAST = new Pos(560, 120, 563);
+
+    /** Goblin king: B minus the scanner's coordinates. One lobby: scanner 294 119 563, B 307 118 564. */
+    public static final Pos KING_B_FROM_SCAN = new Pos(13, -1, 1);
+
+    /** Precursor city: B minus the scanner's coordinates. ONE lobby only: scanner 684 114 738, B 700 130 728. */
+    public static final Pos CITY_B_FROM_SCAN = new Pos(16, 16, -10);
+
+    /**
+     * Goblin queen: the six places the player can reach the queen from, relative to the scanner's coordinates
+     * (queen scanner 562 117 639 gave 577 121 646, 577 121 637, 563 122 623, 554 122 623, 540 122 647, 540 122 638).
+     */
+    public static final List<Pos> QUEEN_B_FROM_SCAN = List.of(
+            new Pos(15, 4, 7), new Pos(15, 4, -2), new Pos(1, 5, -16),
+            new Pos(-8, 5, -16), new Pos(-22, 5, 8), new Pos(-22, 5, -1));
+
+    /** The route to the queen starts this far from the king's scanner point (the player: 11 blocks, same y or higher, never north). */
+    public static final int QUEEN_A_RADIUS = 11;
+    public static final int QUEEN_A_MAX_RADIUS = 31;
+    public static final int QUEEN_A_RADIUS_STEP = 2;
+    public static final int QUEEN_A_Y_STEP = 4;
+    public static final int QUEEN_A_Y_UP = 8;
+
+    /** For each queen B, this many start blocks are tried before the next B is. */
+    public static final int QUEEN_STARTS_PER_B = 400;
+
+    /** Alternative ends for the city: x and z within 2, y from 10 below to 30 above in steps of 5 (the player's limits). */
+    public static final int CITY_XZ_REACH = 2;
+    public static final int CITY_Y_DOWN = 10;
+    public static final int CITY_Y_UP = 30;
+    public static final int CITY_Y_STEP = 5;
+    public static final int CITY_STARTS_PER_VARIANT = 10;
+
+    /** For the temple and the king the alternative ends are +-2 in every axis (the player's rule for the temple). */
+    public static final int VARIANT_STARTS = 40;
+
+    public record Pair(Pos a, Pos b) {
+    }
+
+    public record Group(Pos b, int startLimit) {
+    }
+
+    public record Job(String name, List<Pos> starts, List<Group> groups) {
+        /** The preferred end block. */
+        public Pos mainB() {
+            return groups.get(0).b();
+        }
+
+        /** Every (A, B) pair to try, in order. */
+        public List<Pair> pairs() {
+            List<Pair> result = new ArrayList<>();
+            for (Group group : groups) {
+                for (int i = 0; i < Math.min(group.startLimit(), starts.size()); i++) {
+                    result.add(new Pair(starts.get(i), group.b()));
+                }
+            }
+            return result;
+        }
+    }
+
+    /** North-west: the jungle temple (rules in {@link JungleTemple}). */
+    public static Job temple(Pos scan) {
+        Pos b = JungleTemple.fishingRod(scan);
+        List<Group> groups = new ArrayList<>();
+        groups.add(new Group(b, Integer.MAX_VALUE));
+        for (Pos variant : JungleTemple.endVariants(b)) {
+            groups.add(new Group(variant, JungleTemple.END_VARIANT_STARTS));
+        }
+        return new Job("Jungle temple", JungleTemple.startCandidates(), groups);
+    }
+
+    /** South-east: the precursor city. */
+    public static Job city(Pos scan) {
+        Pos b = scan.offset(CITY_B_FROM_SCAN.x(), CITY_B_FROM_SCAN.y(), CITY_B_FROM_SCAN.z());
+        List<Group> groups = new ArrayList<>();
+        groups.add(new Group(b, Integer.MAX_VALUE));
+        for (Pos variant : AutoCandidates.variants(b, CITY_XZ_REACH, CITY_Y_DOWN, CITY_Y_UP, CITY_Y_STEP)) {
+            groups.add(new Group(variant, CITY_STARTS_PER_VARIANT));
+        }
+        return new Job("Precursor city", wideStarts(START_SOUTH_EAST, 1, 1), groups);
+    }
+
+    /** South-west, first leg: from the start to the goblin king. */
+    public static Job king(Pos scan) {
+        Pos b = scan.offset(KING_B_FROM_SCAN.x(), KING_B_FROM_SCAN.y(), KING_B_FROM_SCAN.z());
+        List<Group> groups = new ArrayList<>();
+        groups.add(new Group(b, Integer.MAX_VALUE));
+        for (Pos variant : AutoCandidates.around(b, JungleTemple.END_REACH)) {
+            groups.add(new Group(variant, VARIANT_STARTS));
+        }
+        return new Job("Goblin king", wideStarts(START_SOUTH_WEST, -1, 1), groups);
+    }
+
+    /**
+     * South-west, second leg: from next to the king to the goblin queen. Needs both scanner results. Start blocks
+     * are in rings of radius 11, 13, ... around the king's scanner point (never north of it, never below its y).
+     * The queen's end block is whichever of the six candidates is nearest to the king, and if no route is found
+     * for it the next nearest is tried, and so on.
+     */
+    public static Job queen(Pos kingScan, Pos queenScan) {
+        List<Pos> candidates = new ArrayList<>();
+        for (Pos offset : QUEEN_B_FROM_SCAN) {
+            candidates.add(queenScan.offset(offset.x(), offset.y(), offset.z()));
+        }
+        candidates.sort(Comparator.comparingLong((Pos p) -> squaredDistance(p, kingScan)));
+
+        List<Group> groups = new ArrayList<>();
+        for (Pos b : candidates) {
+            groups.add(new Group(b, QUEEN_STARTS_PER_B));
+        }
+        List<Pos> starts = AutoCandidates.ringsNotNorth(kingScan, QUEEN_A_RADIUS, QUEEN_A_MAX_RADIUS,
+                QUEEN_A_RADIUS_STEP, QUEEN_A_Y_STEP, QUEEN_A_Y_UP);
+        return new Job("Goblin queen", starts, groups);
+    }
+
+    /** A fine grid near the corner's start and a coarse one further out, both moving away from the middle and never down. */
+    public static List<Pos> wideStarts(Pos start, int xDir, int zDir) {
+        return AutoCandidates.merge(start,
+                AutoCandidates.startsOutward(start, xDir, zDir, JungleTemple.START_STEP, JungleTemple.START_REACH,
+                        JungleTemple.START_VERTICAL_STEP, JungleTemple.START_VERTICAL_UP),
+                AutoCandidates.startsOutward(start, xDir, zDir, JungleTemple.FAR_STEP, JungleTemple.FAR_REACH,
+                        JungleTemple.FAR_VERTICAL_STEP, JungleTemple.FAR_VERTICAL_UP));
+    }
+
+    private static long squaredDistance(Pos a, Pos b) {
+        long dx = a.x() - b.x();
+        long dy = a.y() - b.y();
+        long dz = a.z() - b.z();
+        return dx * dx + dy * dy + dz * dz;
+    }
+}
