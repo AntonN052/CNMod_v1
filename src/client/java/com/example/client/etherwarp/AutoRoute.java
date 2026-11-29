@@ -161,7 +161,17 @@ public final class AutoRoute {
         RouteState.extras = List.of();
     }
 
+    /** Every finished route, in the order they finished (for /cnm showall). Game thread only. */
+    public static List<RouteState.Extra> finished() {
+        List<RouteState.Extra> all = new ArrayList<>();
+        for (Result result : results.values()) {
+            all.add(new RouteState.Extra(result.name(), result.a(), result.b(), result.plans()));
+        }
+        return all;
+    }
+
     private static void resetWorld() {
+        RouteState.showAll = List.of();
         scans.clear();
         scansIn = null;
         results.clear();

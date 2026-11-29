@@ -20,5 +20,7 @@ public final class EtherwarpFunctions {
 		CnmFunctions.register("clear", "Clear route", () -> RouteActions.clear(RouteActions::chat));
 		// Deleting ALL saved routes is deliberately not a key binding: only /cnm CLEAR does it.
 		CnmFunctions.register("save", "Save route", () -> SavedRoutes.save(RouteActions::chat));
+		CnmFunctions.register("show_all", "Show all routes (saved + auto)", () -> ShowAll.show(RouteActions::chat));
+		CnmFunctions.register("show_all_off", "Hide all routes (showall off)", () -> ShowAll.hide(RouteActions::chat));
 	}
 }

@@ -8,6 +8,8 @@
 	"key.template-mod.plan": "Plan route",
 	"key.template-mod.clear": "Clear route",
 	"key.template-mod.save": "Save route",
+	"key.template-mod.show_all": "Show all routes (saved + auto)",
+	"key.template-mod.show_all_off": "Hide all routes (showall off)",
 	"key.template-mod.unlock_camera": "Unlock camera",
 	"key.template-mod.jungle": "Show jungle temple waypoints",
 	"key.template-mod.jungle_off": "Hide jungle temple waypoints",

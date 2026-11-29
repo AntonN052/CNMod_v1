@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
  * /cnm plan                       work out the warp nodes and the view angle to hold
  * /cnm clear                      forget the points and the plan
  * /cnm save                       save the planned route; its angle gives the sound when you stand on its A
+ * /cnm showall                   draw every saved route and every auto route (/cnm showall off hides them)
  * /cnm CLEAR                      delete ALL saved routes (capital letters on purpose)
  * </pre>
  */
@@ -35,6 +36,9 @@ public final class EtherwarpCommands {
 						.then(pointCommand("b", false))
 						.then(ClientCommands.literal("plan").executes(context -> result(RouteActions.plan(context.getSource()::sendFeedback))))
 						.then(ClientCommands.literal("clear").executes(context -> result(RouteActions.clear(context.getSource()::sendFeedback))))
+						.then(ClientCommands.literal("showall")
+								.executes(context -> result(ShowAll.show(context.getSource()::sendFeedback)))
+								.then(ClientCommands.literal("off").executes(context -> result(ShowAll.hide(context.getSource()::sendFeedback)))))
 						.then(ClientCommands.literal("save").executes(context -> result(SavedRoutes.save(context.getSource()::sendFeedback))))
 						.then(ClientCommands.literal("CLEAR").executes(context -> result(SavedRoutes.clearAll(context.getSource()::sendFeedback)))));
 			}

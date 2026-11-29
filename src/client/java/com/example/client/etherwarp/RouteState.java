@@ -24,10 +24,14 @@ public final class RouteState {
 	/** Extra routes drawn at the same time as the main one. Replaced as a whole, never changed in place. */
 	public static volatile List<Extra> extras = List.of();
 
+	/** Extra routes drawn by /cnm showall (saved routes and finished auto routes). Replaced as a whole. */
+	public static volatile List<Extra> showAll = List.of();
+
 	public static void clear() {
 		a = null;
 		b = null;
 		plans = List.of();
 		extras = List.of();
+		showAll = List.of();
 	}
 }

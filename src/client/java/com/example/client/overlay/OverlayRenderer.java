@@ -83,6 +83,7 @@ public final class OverlayRenderer {
 	private static List<EtherwarpPlan> builtPlans = List.of();
 	private static List<Pos> builtWaypoints = List.of();
 	private static List<RouteState.Extra> builtExtras = List.of();
+	private static List<RouteState.Extra> builtShowAll = List.of();
 
 	public static void register() {
 		LevelExtractionEvents.END_EXTRACTION.register(OverlayRenderer::extract);
@@ -98,10 +99,11 @@ public final class OverlayRenderer {
 		List<EtherwarpPlan> plans = RouteState.plans;
 		List<Pos> waypoints = JungleWaypoints.shown;
 		List<RouteState.Extra> extras = RouteState.extras;
+		List<RouteState.Extra> showAll = RouteState.showAll;
 
 		// Rebuild only when something changed (plans and waypoints are replaced as a whole, so identity is enough).
 		if (built && Objects.equals(a, builtA) && Objects.equals(b, builtB) && plans == builtPlans && waypoints == builtWaypoints
-				&& extras == builtExtras) {
+				&& extras == builtExtras && showAll == builtShowAll) {
 			return;
 		}
 		built = true;
@@ -110,10 +112,13 @@ public final class OverlayRenderer {
 		builtPlans = plans;
 		builtWaypoints = waypoints;
 		builtExtras = extras;
+		builtShowAll = showAll;
 
 		// The main route first, then every extra route (finished /cnm auto routes), in one vertex array.
 		float[] all = OverlayGeometry.build(a, b, plans, waypoints).toArray();
-		for (RouteState.Extra extra : extras) {
+		List<RouteState.Extra> drawn = new java.util.ArrayList<>(extras);
+		drawn.addAll(showAll);
+		for (RouteState.Extra extra : drawn) {
 			float[] more = OverlayGeometry.build(extra.a(), extra.b(), extra.plans()).toArray();
 			float[] joined = java.util.Arrays.copyOf(all, all.length + more.length);
 			System.arraycopy(more, 0, joined, all.length, more.length);
