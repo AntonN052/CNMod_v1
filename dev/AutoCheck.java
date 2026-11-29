@@ -44,14 +44,15 @@ public class AutoCheck {
 		ignored("");
 		ignored(null);
 		// the mod's own chat lines must never be read back as scanner messages
-		ignored("Auto: scanner reported the Temple at 500 112 294. Left guardian 513 116 353.");
-		ignored("Left guardian set to 513 116 353. Showing 4 waypoints:");
+		ignored("Auto: scanner reported the Temple at 500 112 294. Left guardian 251 114 287.");
+		ignored("Left guardian set to 251 114 287. Showing 4 waypoints:");
 
 		// ---- the temple maths, with the lobby the player measured
-		Pos scan = new Pos(500, 112, 294);
-		expect(JungleTemple.leftGuardian(scan).equals(new Pos(513, 116, 353)), "Left guardian from 500 112 294 is 513 116 353");
-		expect(JungleTemple.fishingRod(scan).equals(new Pos(515, 151, 416)), "Fishing rod (B) from 500 112 294 is 515 151 416");
-		expect(JungleTemple.fishingRod(new Pos(0, 0, 0)).equals(new Pos(15, 39, 122)), "Fishing rod is always scan + 15 39 122");
+		Pos scan = new Pos(218, 116, 307);
+		expect(JungleTemple.leftGuardian(scan).equals(new Pos(251, 114, 287)), "Left guardian from 218 116 307 is 251 114 287");
+		expect(JungleTemple.leftGuardian(new Pos(315, 113, 461)).equals(new Pos(348, 111, 441)), "Left guardian from 315 113 461 is 348 111 441");
+		expect(JungleTemple.fishingRod(scan).equals(new Pos(253, 149, 350)), "Fishing rod (B) from 218 116 307 is 253 149 350");
+		expect(JungleTemple.fishingRod(new Pos(0, 0, 0)).equals(new Pos(35, 33, 43)), "Fishing rod is always scan + 35 33 43");
 
 		// ---- start candidates
 		List<Pos> starts = JungleTemple.startCandidates();

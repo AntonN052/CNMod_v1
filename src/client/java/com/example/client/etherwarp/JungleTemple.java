@@ -14,10 +14,11 @@ public final class JungleTemple {
     }
 
     /**
-     * Left guardian minus the scanner's coordinates. From one measured lobby: the scanner said 500, 112, 294 and
-     * {@code /cnm jungle} on the Left guardian said 513, 116, 353. The player says this offset is always the same.
+     * Left guardian minus the scanner's coordinates. Measured in three lobbies (scanner -> /cnm jungle on the Left
+     * guardian): 218 116 307 -> 251 114 287, 315 113 461 -> 348 111 441 (both +33 -2 -20). A first measurement
+     * (500 112 294 -> 513 116 353) disagreed and was found to be wrong by the player, so it is not used.
      */
-    public static final Pos LEFT_GUARDIAN_FROM_SCAN = new Pos(13, 4, 59);
+    public static final Pos LEFT_GUARDIAN_FROM_SCAN = new Pos(33, -2, -20);
 
     /** The "Fishing rod" waypoint minus the Left guardian. This is point B. Also used by JungleWaypoints. */
     public static final Pos FISHING_ROD_FROM_GUARDIAN = new Pos(2, 35, 63);
