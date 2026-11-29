@@ -64,6 +64,7 @@ public final class AutoRoute {
     private static final AtomicInteger messagesSeen = new AtomicInteger();
 
     public static void register() {
+        ChatEvents.register(AutoRoute::onChatMessage); // the chat hook reaches us through ChatEvents
         CnmFunctions.register("auto", "Auto route (jungle temple)", () -> enable(RouteActions::chat));
         CnmFunctions.register("auto_off", "Stop auto route", () -> disable(RouteActions::chat));
 

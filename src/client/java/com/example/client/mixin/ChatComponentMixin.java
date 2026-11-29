@@ -1,6 +1,6 @@
 package com.example.client.mixin;
 
-import com.example.client.etherwarp.AutoRoute;
+import com.example.client.etherwarp.ChatEvents;
 
 import net.minecraft.network.chat.Component;
 
@@ -10,7 +10,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Passes every system message that is added to the chat to {@link AutoRoute}. This is how /cnm auto hears the
+ * Passes every system message that is added to the chat to {@link ChatEvents}, which hands it to /cnm auto and the
+ * tool alert. This is how /cnm auto hears the
  * structure scanner: the scanner mod writes its lines straight into the chat on the client, and Fabric's message
  * events only fire for messages that arrive from the server, so they would never see it.
  *
@@ -27,6 +28,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ChatComponentMixin {
     @Inject(method = {"addClientSystemMessage", "addServerSystemMessage"}, at = @At("HEAD"), require = 0)
     private void cnm$onSystemMessage(Component message, CallbackInfo ci) {
-        AutoRoute.onChatMessage(message);
+        ChatEvents.dispatch(message);
     }
 }

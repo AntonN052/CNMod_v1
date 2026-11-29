@@ -6,6 +6,7 @@ import com.example.client.etherwarp.EtherwarpCommands;
 import com.example.client.etherwarp.EtherwarpFunctions;
 import com.example.client.etherwarp.JungleWaypoints;
 import com.example.client.etherwarp.RotationLock;
+import com.example.client.etherwarp.ToolAlert;
 import com.example.client.etherwarp.SavedRoutes;
 import com.example.client.overlay.OverlayRenderer;
 import com.example.client.settings.CnmFunctions;
@@ -24,6 +25,7 @@ public class TemplateModClient implements ClientModInitializer {
 		EtherwarpFunctions.register(); // the same functions as key bindings
 		SavedRoutes.load(); // routes saved with /cnm save, from config/cnmod_routes.txt
 		AutoRoute.register(); // /cnm auto: reads the scanner message and sets up the jungle temple route
+		ToolAlert.register(); // always on: "All tools" when 4 different Metal Detector tools are found
 		JungleWaypoints.register(); // /cnm jungle: temple waypoints relative to the Left guardian
 		RotationLock.register(); // camera freeze after the sound, released by right click
 		AimSound.register(); // note block sound when standing on A and aiming along the planned angle
