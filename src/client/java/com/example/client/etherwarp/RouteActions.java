@@ -160,8 +160,6 @@ public final class RouteActions {
 			String role = i == 0 ? " (start)" : (i == plan.nodes().size() - 1 ? " (end)" : "");
 			feedback.accept(Component.literal("  " + i + ": " + plan.nodes().get(i) + role));
 		}
-		feedback.accept(Component.literal("Everything the warps pass through, plus two blocks of headroom above each block, must be air ("
-				+ plan.corridor().size() + " blocks). Unmined stone on that line blocks the warp."));
 	}
 
 	/** One decimal, like the F3 screen. Locale.ROOT keeps the decimal point a point. */
