@@ -39,6 +39,31 @@ public final class RotationLock {
         wasDown = client.options.keyUse.isDown();
     }
 
+    /**
+     * Called by {@code EntityTurnMixin} for EVERY mouse movement (many times per game tick). Returns true if the
+     * movement must be swallowed: the camera is already locked, or it is inside a target's tolerance and this
+     * movement would take it farther from the target, i.e. it has just reached its best angle. Checking per mouse
+     * event, not per tick, is what makes the freeze land at the best angle instead of at the edge of the window
+     * or a few ticks late.
+     */
+    public static boolean shouldSwallowTurn(double yRot, double xRot) {
+        if (locked) {
+            return true;
+        }
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null) {
+            return false;
+        }
+        for (AimSound.Target target : AimSound.activeTargets()) {
+            if (AimMath.atBestAngle(client.player.getYRot(), client.player.getXRot(), yRot, xRot,
+                    target.yaw(), target.pitch(), target.tolerance()) && AimSound.consumeLockArm()) {
+                engage(client);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static void release() {
         locked = false;
     }

@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Cancels camera turning (mouse look) while {@link RotationLock} is locked. {@code Entity.turn(yRot, xRot)} is
+ * Cancels camera turning (mouse look) while {@link RotationLock} is locked, and freezes the camera at the best aim angle (RotationLock.shouldSwallowTurn decides, per mouse event). {@code Entity.turn(yRot, xRot)} is
  * what the mouse handler calls to rotate the player. It is declared on Entity, not LocalPlayer, hence this
  * target; the check on the first line makes it affect only the local player.
  */
@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class EntityTurnMixin {
     @Inject(method = "turn", at = @At("HEAD"), cancellable = true)
     private void cnm$lockTurn(double yRot, double xRot, CallbackInfo ci) {
-        if (RotationLock.isLocked() && (Object) this == Minecraft.getInstance().player) {
+        if ((Object) this == Minecraft.getInstance().player && RotationLock.shouldSwallowTurn(yRot, xRot)) {
             ci.cancel();
         }
     }

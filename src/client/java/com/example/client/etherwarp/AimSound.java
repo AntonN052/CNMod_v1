@@ -37,7 +37,33 @@ public final class AimSound {
     private static boolean armed = true;
 
     /** One angle to check against. */
-    private record Target(double yaw, double pitch, double toleranceDegrees) {
+    record Target(double yaw, double pitch, double toleranceDegrees) {
+        /** The tolerance used for the checks; never below what the F3 screen can show. */
+        double tolerance() {
+            return Math.max(toleranceDegrees, MIN_TOLERANCE_DEGREES);
+        }
+    }
+
+    /** True when the camera lock may engage the next time the aim is right. Re-armed together with the sound. */
+    private static boolean lockArmed = true;
+
+    /** The angles to check right now (empty unless standing on the start block of a route). Read by the mouse hook. */
+    private static volatile List<Target> activeTargets = List.of();
+
+    private static double lastYaw = Double.NaN;
+    private static double lastPitch = Double.NaN;
+
+    static List<Target> activeTargets() {
+        return activeTargets;
+    }
+
+    /** Called by the mouse hook when it freezes the camera at the best angle. Returns false if the lock is not armed. */
+    static boolean consumeLockArm() {
+        if (!lockArmed) {
+            return false;
+        }
+        lockArmed = false;
+        return true;
     }
 
     public static void register() {
@@ -48,6 +74,8 @@ public final class AimSound {
         LocalPlayer player = client.player;
         if (player == null) {
             armed = true;
+            lockArmed = true;
+            activeTargets = List.of();
             return;
         }
 
@@ -66,17 +94,18 @@ public final class AimSound {
         }
 
         // Not standing on any route's start block: reset, so the sound plays as soon as you step on one and aim right.
+        activeTargets = List.copyOf(targets);
         if (targets.isEmpty()) {
             armed = true;
+            lockArmed = true;
             return;
         }
 
-        double[] actual = EtherwarpPlanner.directionOf(player.getYRot(), player.getXRot());
         boolean onTarget = false;
         boolean nearTarget = false;
         for (Target target : targets) {
-            double offDegrees = offBy(target, actual);
-            double tolerance = Math.max(target.toleranceDegrees(), MIN_TOLERANCE_DEGREES);
+            double offDegrees = AimMath.offBy(player.getYRot(), player.getXRot(), target.yaw(), target.pitch());
+            double tolerance = target.tolerance();
             if (offDegrees <= tolerance) {
                 onTarget = true;
             }
@@ -85,21 +114,21 @@ public final class AimSound {
             }
         }
 
-        if (onTarget) {
-            if (armed) {
-                armed = false;
-                client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, SOUND_PITCH));
-                RotationLock.engage(client); // freeze the camera until the next right click
-            }
-        } else if (!nearTarget) {
-            armed = true;
+        if (onTarget && armed) {
+            // The sound only says "you are inside the window". The camera is frozen later, at the best angle
+            // (see AimMath.atBestAngle, called for every mouse event), or here if the mouse has stopped.
+            armed = false;
+            client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, SOUND_PITCH));
         }
-    }
-
-    /** Angle in degrees between the view direction and the target's planned direction. */
-    private static double offBy(Target target, double[] actual) {
-        double[] wanted = EtherwarpPlanner.directionOf(target.yaw(), target.pitch());
-        double dot = wanted[0] * actual[0] + wanted[1] * actual[1] + wanted[2] * actual[2];
-        return Math.toDegrees(Math.acos(Math.max(-1.0, Math.min(1.0, dot))));
+        boolean stopped = player.getYRot() == lastYaw && player.getXRot() == lastPitch;
+        if (onTarget && stopped && !RotationLock.isLocked() && consumeLockArm()) {
+            RotationLock.engage(client); // the mouse stopped inside the window: keep it there
+        }
+        if (!nearTarget) {
+            armed = true;
+            lockArmed = true;
+        }
+        lastYaw = player.getYRot();
+        lastPitch = player.getXRot();
     }
 }
