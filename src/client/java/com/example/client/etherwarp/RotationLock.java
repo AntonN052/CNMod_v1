@@ -1,6 +1,7 @@
 package com.example.client.etherwarp;
 
 import com.example.client.settings.CnmFunctions;
+import com.example.client.settings.CnmSettings;
 
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -44,6 +45,9 @@ public final class RotationLock {
 
     /** Called by {@link AimSound} when the sound plays. */
     public static void engage(Minecraft client) {
+        if (!CnmSettings.cameraLock()) {
+            return; // the "Camera lock" setting is off: the sound still plays, the camera is never frozen
+        }
         locked = true;
         if (client.player != null) {
             lockX = client.player.getX();
@@ -63,6 +67,9 @@ public final class RotationLock {
      * or a few ticks late.
      */
     public static boolean shouldSwallowTurn(double yRot, double xRot) {
+        if (!CnmSettings.cameraLock()) {
+            return false;
+        }
         if (locked) {
             return true;
         }
@@ -86,6 +93,10 @@ public final class RotationLock {
 
     public static void register() {
         CnmFunctions.register("unlock_camera", "Unlock camera", RotationLock::release);
+        CnmFunctions.register("toggle_camera_lock", "Camera lock on/off", () -> {
+            CnmSettings.setCameraLock(!CnmSettings.cameraLock());
+            RouteActions.chat(net.minecraft.network.chat.Component.literal("Camera lock: " + (CnmSettings.cameraLock() ? "on" : "off") + "."));
+        });
 
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, commandBuildContext) -> {
             // Brigadier literals are case-sensitive, so register both spellings.

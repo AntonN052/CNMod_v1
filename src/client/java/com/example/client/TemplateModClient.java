@@ -10,6 +10,7 @@ import com.example.client.etherwarp.ToolAlert;
 import com.example.client.etherwarp.SavedRoutes;
 import com.example.client.overlay.OverlayRenderer;
 import com.example.client.settings.CnmFunctions;
+import com.example.client.settings.CnmSettings;
 import com.example.client.settings.SettingsCommand;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -19,6 +20,7 @@ public class TemplateModClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		// This entrypoint is suitable for setting up client-specific logic, such as rendering.
 
+		CnmSettings.load(); // on/off settings from config/cnmod_settings.txt (camera lock)
 		CnmFunctions.init(); // key handling for every registered function
 		SettingsCommand.register(); // /cnm opens the settings screen; also registers the "Open settings" function
 		EtherwarpCommands.register(); // /cnm a, b, plan, clear

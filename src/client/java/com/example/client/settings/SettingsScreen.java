@@ -29,6 +29,7 @@ public class SettingsScreen extends Screen {
 	private final Map<CnmFunction, Button> rows = new LinkedHashMap<>();
 	private CnmFunction listening;
 	private String warning;
+	private Button cameraLockButton;
 
 	public SettingsScreen() {
 		super(Component.literal("CNM Settings"));
@@ -41,7 +42,7 @@ public class SettingsScreen extends Screen {
 
 		List<CnmFunction> functions = CnmFunctions.all();
 		int left = (this.width - BUTTON_WIDTH) / 2;
-		int top = Math.max(10, (this.height - (functions.size() + 3) * ROW_HEIGHT) / 2);
+		int top = Math.max(10, (this.height - (functions.size() + 4) * ROW_HEIGHT) / 2);
 
 		// There is no label widget, so a disabled button is used as the heading.
 		Button heading = Button.builder(Component.literal("CNM Settings: click a function, then press a key"), button -> {
@@ -50,6 +51,14 @@ public class SettingsScreen extends Screen {
 		this.addRenderableWidget(heading);
 
 		int y = top + ROW_HEIGHT;
+		// An on/off setting, not a key binding: click to switch.
+		cameraLockButton = Button.builder(cameraLockLabel(), clicked -> {
+			CnmSettings.setCameraLock(!CnmSettings.cameraLock());
+			clicked.setMessage(cameraLockLabel());
+		}).bounds(left, y, BUTTON_WIDTH, BUTTON_HEIGHT).build();
+		this.addRenderableWidget(cameraLockButton);
+		y += ROW_HEIGHT;
+
 		for (CnmFunction function : functions) {
 			Button button = Button.builder(rowLabel(function), clicked -> startListening(function))
 					.bounds(left, y, BUTTON_WIDTH, BUTTON_HEIGHT).build();
@@ -60,6 +69,10 @@ public class SettingsScreen extends Screen {
 
 		this.addRenderableWidget(Button.builder(Component.literal("Done"), clicked -> this.onClose())
 				.bounds(left, y + 6, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+	}
+
+	private static Component cameraLockLabel() {
+		return Component.literal("Camera lock: " + (CnmSettings.cameraLock() ? "ON" : "OFF") + " (click to switch)");
 	}
 
 	private Component rowLabel(CnmFunction function) {
