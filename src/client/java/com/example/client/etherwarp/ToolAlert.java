@@ -17,7 +17,7 @@ import com.example.TemplateMod;
 /**
  * Always on (no command, nothing to switch): watches the chat for the Metal Detector's "You found Scavenged ...
  * with your Metal Detector!" lines, and when four DIFFERENT tools have been found (see {@link ToolTracker}) shows a
- * big "All tools" in the middle of the screen for 0.2 seconds and plays a sound. Counting starts over after the
+ * big "All tools" in the middle of the screen for 1 second and plays a sound. Counting starts over after the
  * alert and when the world changes.
  *
  * <p>Reads chat through {@link ChatEvents}, so it depends on the same chat hook as /cnm auto.
@@ -26,10 +26,10 @@ public final class ToolAlert {
     private ToolAlert() {
     }
 
-    /** How long the message stays on screen: 0.2 seconds, measured in real time, not game ticks. */
-    private static final long SHOW_MILLIS = 200;
+    /** How long the message stays on screen: 1 second, measured in real time, not game ticks. */
+    private static final long SHOW_MILLIS = 1000;
     private static final String TEXT = "All tools";
-    private static final float SCALE = 5.0F;
+    private static final float SCALE = 15.0F;
     private static final float SOUND_PITCH = 1.0F;
 
     private static final ToolTracker TRACKER = new ToolTracker();
