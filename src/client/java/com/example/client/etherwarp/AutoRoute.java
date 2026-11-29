@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -237,12 +238,12 @@ public final class AutoRoute {
             case "king" -> {
                 schedule(AutoJobs.king(scans.get("king")), feedback);
                 if (scans.containsKey("queen")) {
-                    schedule(AutoJobs.queen(scans.get("king"), scans.get("queen")), feedback);
+                    schedule(queenJob(feedback), feedback);
                 }
             }
             case "queen" -> {
                 if (scans.containsKey("king")) {
-                    schedule(AutoJobs.queen(scans.get("king"), scans.get("queen")), feedback);
+                    schedule(queenJob(feedback), feedback);
                 } else {
                     feedback.accept(Component.literal("Auto: the route to the Goblin queen starts next to the Goblin king, so it waits for the King scan."));
                 }
@@ -250,6 +251,29 @@ public final class AutoRoute {
             default -> {
             }
         }
+    }
+
+    /**
+     * The queen job. B is measured from the centre of the four cauldrons if they can be found in the loaded world
+     * (the scanner reports a different one of the four in different lobbies, see QueenCentre), otherwise from the
+     * scanner point as before. Game thread.
+     */
+    private static AutoJobs.Job queenJob(Consumer<Component> feedback) {
+        Pos king = scans.get("king");
+        Pos queen = scans.get("queen");
+        Pos centre = QueenCentre.find(queen, AutoRoute::isCauldron);
+        if (centre == null) {
+            feedback.accept(Component.literal("Auto: did not find the four cauldrons by the Goblin queen in the loaded world, so B is worked out from the scanner point alone (may be 6 blocks off)."));
+            return AutoJobs.queen(king, queen);
+        }
+        return AutoJobs.queen(king, queen, centre);
+    }
+
+    private static boolean isCauldron(Pos pos) {
+        ClientLevel level = Minecraft.getInstance().level;
+        BlockPos blockPos = new BlockPos(pos.x(), pos.y(), pos.z());
+        return level != null && level.hasChunkAt(blockPos)
+                && BuiltInRegistries.BLOCK.getKey(level.getBlockState(blockPos).getBlock()).toString().endsWith("cauldron");
     }
 
     private static void schedule(AutoJobs.Job job, Consumer<Component> feedback) {

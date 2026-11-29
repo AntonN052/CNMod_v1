@@ -51,12 +51,18 @@ public final class AutoJobs {
     public static final Pos CITY_B_FROM_SCAN = new Pos(16, 16, -10);
 
     /**
-     * Goblin queen: the six places the player can reach the queen from, relative to the scanner's coordinates
-     * (queen scanner 562 117 639 gave 577 121 646, 577 121 637, 563 122 623, 554 122 623, 540 122 647, 540 122 638).
+     * Goblin queen: the six places the player can reach the queen from, relative to the CENTRE of the four cauldrons
+     * (see {@link QueenCentre}). Measured in three lobbies; the scanner point itself is one of the four cauldrons and
+     * varies, so these are the old scanner offsets (15,4,7), (15,4,-2), (1,5,-16), (-8,5,-16), (-22,5,8), (-22,5,-1)
+     * plus (3,0,-3), because in the first two lobbies the scanner sat on the corner (+3, -3) from the centre.
+     * The third lobby (scanner 453 117 681) gave B 474 121 682 and the rest, which fits the same numbers.
      */
-    public static final List<Pos> QUEEN_B_FROM_SCAN = List.of(
-            new Pos(15, 4, 7), new Pos(15, 4, -2), new Pos(1, 5, -16),
-            new Pos(-8, 5, -16), new Pos(-22, 5, 8), new Pos(-22, 5, -1));
+    public static final List<Pos> QUEEN_B_FROM_CENTRE = List.of(
+            new Pos(18, 4, 4), new Pos(18, 4, -5), new Pos(4, 5, -19),
+            new Pos(-5, 5, -19), new Pos(-19, 5, 5), new Pos(-19, 5, -4));
+
+    /** Without a found cauldron square the scanner is assumed to be on the corner it was on in the first two lobbies. */
+    public static final Pos QUEEN_CENTRE_FROM_SCAN = new Pos(-3, 0, 3);
 
     /**
      * The route to the queen starts 13 blocks from the king's scanner point, straight east, south or west of it
@@ -174,9 +180,14 @@ public final class AutoJobs {
      * candidates is nearest to the king, and if no route is found for it the next nearest is tried, and so on.
      */
     public static Job queen(Pos kingScan, Pos queenScan) {
+        return queen(kingScan, queenScan, queenScan.offset(QUEEN_CENTRE_FROM_SCAN.x(), 0, QUEEN_CENTRE_FROM_SCAN.z()));
+    }
+
+    /** Same, with the centre of the four cauldrons known (see {@link QueenCentre#find}). */
+    public static Job queen(Pos kingScan, Pos queenScan, Pos centre) {
         List<Pos> candidates = new ArrayList<>();
-        for (Pos offset : QUEEN_B_FROM_SCAN) {
-            candidates.add(queenScan.offset(offset.x(), offset.y(), offset.z()));
+        for (Pos offset : QUEEN_B_FROM_CENTRE) {
+            candidates.add(centre.offset(offset.x(), offset.y(), offset.z()));
         }
         candidates.sort(Comparator.comparingLong((Pos p) -> squaredDistance(p, kingScan)));
 

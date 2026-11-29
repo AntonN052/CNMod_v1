@@ -92,6 +92,29 @@ public class AutoJobsCheck {
 		AutoJobs.Pair firstPair = queen.pairs().get(0);
 		expect(firstPair.b().equals(queen.mainB()) && firstPair.a().equals(east), "first pair is the nearest B with the east base");
 
+		// ---- queen: centre of the four cauldrons (lobby 3: scanner 453 117 681, the player's six B points)
+		Pos scan3 = new Pos(453, 117, 681);
+		java.util.Set<Pos> cauldrons = new java.util.HashSet<>(List.of(
+				new Pos(453, 117, 675), new Pos(459, 117, 675), new Pos(453, 117, 681), new Pos(459, 117, 681), new Pos(470, 117, 690)));
+		Pos centre3 = QueenCentre.find(scan3, cauldrons::contains);
+		expect(new Pos(456, 117, 678).equals(centre3), "cauldron square found: centre 456 117 678 (stray cauldron ignored)");
+		expect(new Pos(456, 117, 678).equals(QueenCentre.find(new Pos(459, 117, 675), cauldrons::contains)), "same centre whichever of the four the scanner reports");
+		cauldrons.remove(new Pos(459, 117, 675));
+		expect(QueenCentre.find(scan3, cauldrons::contains) == null, "three cauldrons are not a square: no centre");
+		AutoJobs.Job queen3 = AutoJobs.queen(new Pos(476, 146, 772), scan3, centre3);
+		java.util.Set<Pos> got3 = new java.util.HashSet<>();
+		for (AutoJobs.Group g : queen3.groups()) {
+			got3.add(g.b());
+		}
+		java.util.Set<Pos> wanted3 = new java.util.HashSet<>(List.of(new Pos(437, 122, 674), new Pos(437, 122, 683), new Pos(460, 122, 659),
+				new Pos(451, 122, 659), new Pos(474, 121, 682), new Pos(474, 121, 673)));
+		expect(got3.equals(wanted3), "lobby 3: the six B points from the centre are exactly the ones the player measured");
+		java.util.Set<Pos> got1 = new java.util.HashSet<>();
+		for (AutoJobs.Group g : AutoJobs.queen(new Pos(294, 119, 563), new Pos(562, 117, 639), new Pos(559, 117, 642)).groups()) {
+			got1.add(g.b());
+		}
+		expect(got1.contains(new Pos(577, 121, 646)) && got1.contains(new Pos(540, 122, 638)) && got1.size() == 6, "lobby 1 (centre 559 117 642) gives the same six as before");
+
 		// ---- Bal
 		Pos balScan = new Pos(702, 45, 748);
 		AutoJobs.Job bal = AutoJobs.bal(balScan);
