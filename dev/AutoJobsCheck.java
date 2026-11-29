@@ -92,6 +92,34 @@ public class AutoJobsCheck {
 		AutoJobs.Pair firstPair = queen.pairs().get(0);
 		expect(firstPair.b().equals(queen.mainB()) && firstPair.a().equals(east), "first pair is the nearest B with the east base");
 
+		// ---- Bal
+		Pos balScan = new Pos(702, 45, 748);
+		AutoJobs.Job bal = AutoJobs.bal(balScan);
+		Pos balB = new Pos(706, 80, 774);
+		expect(bal.mainB().equals(balB), "Bal B from 702 45 748 is 706 80 774");
+		expect(bal.starts().equals(List.of(AutoJobs.START_SOUTH_EAST)), "Bal at 702 748 is in the south-east: A is exactly 560 120 563, nothing searched around it");
+		int discExpected = 0;
+		for (int dx = -10; dx <= 10; dx++) {
+			for (int dz = -10; dz <= 10; dz++) {
+				if ((dx != 0 || dz != 0) && dx * dx + dz * dz <= 100) {
+					discExpected++;
+				}
+			}
+		}
+		boolean disc = bal.groups().size() == 1 + discExpected;
+		for (int i = 1; i < bal.groups().size(); i++) {
+			Pos b = bal.groups().get(i).b();
+			int dx = b.x() - balB.x(), dz = b.z() - balB.z();
+			disc &= b.y() == balB.y() && dx * dx + dz * dz <= 100 && !b.equals(balB);
+		}
+		expect(disc, "Bal B candidates: a flat circle of radius 10 around B, y never changed (" + (bal.groups().size() - 1) + " variants)");
+		expect(bal.pairs().size() == bal.groups().size() && bal.pairs().get(0).b().equals(balB) && bal.pairs().get(0).a().equals(AutoJobs.START_SOUTH_EAST),
+				"Bal pairs: one per B, the exact B first, always with the quadrant start");
+		expect(AutoJobs.quadrantStart(new Pos(302, 50, 300)).equals(JungleTemple.START), "north-west scan (x and z below 513) -> jungle start");
+		expect(AutoJobs.quadrantStart(new Pos(700, 50, 300)).equals(AutoJobs.START_NORTH_EAST), "north-east scan -> 560 120 459");
+		expect(AutoJobs.quadrantStart(new Pos(300, 50, 700)).equals(AutoJobs.START_SOUTH_WEST), "south-west scan -> 462 121 563");
+		expect(AutoJobs.quadrantStart(new Pos(513, 50, 513)).equals(AutoJobs.START_SOUTH_EAST), "exactly on the middle line counts as east and south");
+
 		// ---- the order of pairs: the whole first group before the next
 		List<AutoJobs.Pair> cityPairs = city.pairs();
 		expect(cityPairs.get(0).b().equals(cityB) && cityPairs.get(city.starts().size() - 1).b().equals(cityB)

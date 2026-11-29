@@ -26,8 +26,19 @@ public final class AutoJobs {
     private AutoJobs() {
     }
 
+    public static final Pos START_NORTH_EAST = new Pos(560, 120, 459);
     public static final Pos START_SOUTH_WEST = new Pos(462, 121, 563);
     public static final Pos START_SOUTH_EAST = new Pos(560, 120, 563);
+
+    /** The middle of the Crystal Hollows: decides which quadrant a position is in. */
+    public static final int MIDDLE = 513;
+
+    /**
+     * Bal (the boss): B minus the scanner's coordinates (one lobby: scanner 702 45 748, B 706 80 774). B may be anywhere
+     * in a flat circle of this radius around that point (the player: radius 10, the y level must NOT change).
+     */
+    public static final Pos BAL_B_FROM_SCAN = new Pos(4, 35, 26);
+    public static final int BAL_RADIUS = 10;
 
     /** Goblin king: B minus the scanner's coordinates. One lobby: scanner 294 119 563, B 307 118 564. */
     public static final Pos KING_B_FROM_SCAN = new Pos(13, -1, 1);
@@ -93,6 +104,34 @@ public final class AutoJobs {
             }
             return result;
         }
+    }
+
+    /**
+     * The start block of the quadrant a position is in: west is x below the middle, north is z below the middle
+     * (north is -z). Used for Bal, who can spawn in any quadrant.
+     */
+    public static Pos quadrantStart(Pos pos) {
+        boolean west = pos.x() < MIDDLE;
+        boolean north = pos.z() < MIDDLE;
+        if (north) {
+            return west ? JungleTemple.START : START_NORTH_EAST;
+        }
+        return west ? START_SOUTH_WEST : START_SOUTH_EAST;
+    }
+
+    /**
+     * Bal: A is exactly the start block of the quadrant he is in (the player's rule; nothing searches around it), and
+     * B is searched in a flat circle of radius 10 around the point worked out from the scanner, the point itself
+     * first, then the nearest blocks to it.
+     */
+    public static Job bal(Pos scan) {
+        Pos b = scan.offset(BAL_B_FROM_SCAN.x(), BAL_B_FROM_SCAN.y(), BAL_B_FROM_SCAN.z());
+        List<Group> groups = new ArrayList<>();
+        groups.add(new Group(b, 1));
+        for (Pos variant : AutoCandidates.disc(b, BAL_RADIUS)) {
+            groups.add(new Group(variant, 1));
+        }
+        return new Job("Bal", List.of(quadrantStart(scan)), groups);
     }
 
     /** North-west: the jungle temple (rules in {@link JungleTemple}). */

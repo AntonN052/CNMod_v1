@@ -28,7 +28,8 @@ import net.minecraft.network.chat.Component;
  * {@code /cnm auto}: reads the structure scanner's chat messages and sets up the routes by itself, so no blocks
  * have to be selected. Supported so far (see {@link AutoJobs} for the rules of each):
  * the jungle temple ({@code Temple}), the goblin king and the goblin queen ({@code King}, {@code Queen}; the
- * route to the queen starts next to the king, so it needs both) and the precursor city ({@code City}). The
+ * route to the queen starts next to the king, so it needs both), the precursor city ({@code City}) and the boss Bal
+ * ({@code Bal}, in any quadrant). The
  * north-east corner is done by hand.
  *
  * <p>Flow: the chat hook passes every system message to {@link #onChatMessage} (through {@link ChatEvents}). A line
@@ -64,7 +65,7 @@ public final class AutoRoute {
     private static final long DUPLICATE_WINDOW_NANOS = 2_000_000_000L;
 
     /** The scanner names that have a job (lower case). */
-    private static final Set<String> SUPPORTED = Set.of("temple", "king", "queen", "city");
+    private static final Set<String> SUPPORTED = Set.of("temple", "king", "queen", "city", "bal");
 
     /** Whether a scanner message starts a search by itself. Game thread only. */
     private static boolean enabled;
@@ -130,7 +131,7 @@ public final class AutoRoute {
             return true;
         }
 
-        feedback.accept(Component.literal("Auto is on. Waiting for scanner messages (\"Odin >> Temple/King/Queen/City found at x, y, z\")."));
+        feedback.accept(Component.literal("Auto is on. Waiting for scanner messages (\"Odin >> Temple/King/Queen/City/Bal found at x, y, z\")."));
         if (messagesSeen.get() == 0) {
             feedback.accept(Component.literal("Note: no chat message has reached the mod's chat hook yet. If the scanner message never triggers anything, "
                     + "the hook does not work in this Minecraft version; set A and B by hand instead."));
@@ -221,7 +222,7 @@ public final class AutoRoute {
 
     /** Queues everything that can be worked out from what the scanner has reported so far. */
     private static void scheduleKnown(Consumer<Component> feedback) {
-        for (String name : new String[] {"temple", "city", "king", "queen"}) {
+        for (String name : new String[] {"temple", "city", "bal", "king", "queen"}) {
             if (scans.containsKey(name)) {
                 scheduleFor(name, feedback);
             }
@@ -232,6 +233,7 @@ public final class AutoRoute {
         switch (name) {
             case "temple" -> schedule(AutoJobs.temple(scans.get("temple")), feedback);
             case "city" -> schedule(AutoJobs.city(scans.get("city")), feedback);
+            case "bal" -> schedule(AutoJobs.bal(scans.get("bal")), feedback);
             case "king" -> {
                 schedule(AutoJobs.king(scans.get("king")), feedback);
                 if (scans.containsKey("queen")) {
@@ -433,6 +435,7 @@ public final class AutoRoute {
             case "king" -> "Goblin king";
             case "queen" -> "Goblin queen";
             case "city" -> "Precursor city";
+            case "bal" -> "Bal";
             default -> name;
         };
     }

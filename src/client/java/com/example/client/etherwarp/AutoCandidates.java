@@ -85,6 +85,22 @@ public final class AutoCandidates {
         return sorted(result, end);
     }
 
+    /**
+     * Every block in a flat disc around {@code center}: same y, horizontal distance at most {@code radius}, except
+     * the centre itself. Nearest first.
+     */
+    public static List<Pos> disc(Pos center, int radius) {
+        List<Pos> result = new ArrayList<>();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if ((dx != 0 || dz != 0) && dx * dx + dz * dz <= radius * radius) {
+                    result.add(center.offset(dx, 0, dz));
+                }
+            }
+        }
+        return sorted(result, center);
+    }
+
     /** The union of two candidate lists without duplicates, nearest to {@code start} first. */
     public static List<Pos> merge(Pos start, List<Pos> first, List<Pos> second) {
         java.util.LinkedHashSet<Pos> all = new java.util.LinkedHashSet<>(first);
