@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 /**
  * Freezes the camera once the aim sound has played, so the angle cannot drift before the warp. The lock is
  * released by the first right click (the use key, which is also what fires the etherwarp), or by
+ * moving more than {@link #AUTO_RELEASE_DISTANCE} blocks from where it engaged, or by
  * {@code /cnm unlock}, the "Unlock camera" key binding, or leaving the world.
  *
  * <p>How the freeze works: {@code EntityTurnMixin} cancels the game's mouse-look call while {@link #isLocked()}
@@ -27,6 +28,16 @@ public final class RotationLock {
     /** Whether the use key was down on the previous tick, to notice a NEW press. */
     private static boolean wasDown;
 
+    /**
+     * How far (in blocks) the player may move from where the lock engaged before it lets go by itself. Why: holding
+     * the use key after an etherwarp is not a NEW press, so without this the camera stays frozen until the key is
+     * released and pressed again; the warp itself moves the player far more than this.
+     */
+    static final double AUTO_RELEASE_DISTANCE = 12.0;
+
+    /** Where the player stood when the lock engaged. */
+    private static double lockX, lockY, lockZ;
+
     public static boolean isLocked() {
         return locked;
     }
@@ -34,6 +45,11 @@ public final class RotationLock {
     /** Called by {@link AimSound} when the sound plays. */
     public static void engage(Minecraft client) {
         locked = true;
+        if (client.player != null) {
+            lockX = client.player.getX();
+            lockY = client.player.getY();
+            lockZ = client.player.getZ();
+        }
         // A right click that is already being held when the lock engages must not release it at once:
         // only a new press does.
         wasDown = client.options.keyUse.isDown();
@@ -92,6 +108,10 @@ public final class RotationLock {
         }
         if (client.player == null) {
             locked = false; // left the world; never stay locked into the next one
+            return;
+        }
+        if (AimMath.movedFurtherThan(lockX, lockY, lockZ, client.player.getX(), client.player.getY(), client.player.getZ(), AUTO_RELEASE_DISTANCE)) {
+            locked = false; // warped (or walked) away while the key was held: nothing to hold the angle for any more
             return;
         }
         boolean down = client.options.keyUse.isDown();

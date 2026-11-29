@@ -40,6 +40,10 @@ public class AimCheck {
 			double off = AimMath.offBy(yaw, tp, ty, tp);
 			expect(frozen && off <= tol && off <= step * 1.01, "sweep with " + step + " degree events: frozen " + frozen + " at " + String.format("%.3f", off) + " degrees off");
 		}
+		expect(!AimMath.movedFurtherThan(0, 0, 0, 12, 0, 0, 12), "exactly 12 blocks away is not further than 12");
+		expect(AimMath.movedFurtherThan(0, 0, 0, 12.1, 0, 0, 12), "12.1 blocks away is further than 12");
+		expect(AimMath.movedFurtherThan(0, 0, 0, 8, 8, 8, 12), "diagonal (13.9 blocks) counts as straight-line distance");
+		expect(!AimMath.movedFurtherThan(5, 70, 5, 7, 70, 6, 12), "standing nearly still never releases");
 		System.out.println(failures == 0 ? "ALL OK" : failures + " FAILURE(S)");
 		System.exit(failures == 0 ? 0 : 1);
 	}
