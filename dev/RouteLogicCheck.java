@@ -98,6 +98,11 @@ public class RouteLogicCheck {
 			expect(!RouteObstacles.find(plan, p -> p.equals(n)).contains(n), "the node block " + n + " itself is not checked");
 		}
 
+		Pos node0 = new Pos(10, 100, 10);
+		expect(RouteObstacles.headroomBlocked(node0, p -> p.equals(node0.offset(0, 1, 0))), "headroomBlocked: block 1 above");
+		expect(RouteObstacles.headroomBlocked(node0, p -> p.equals(node0.offset(0, 2, 0))), "headroomBlocked: block 2 above");
+		expect(!RouteObstacles.headroomBlocked(node0, p -> p.equals(node0) || p.equals(node0.offset(0, 3, 0))), "headroomBlocked: the node itself and 3 above do not count");
+
 		List<EtherwarpPlan> two = new ArrayList<>();
 		two.add(plan);
 		two.add(EtherwarpPlanner.plans(new Pos(0, 100, 0), new Pos(300, 100, 0)).get(1));

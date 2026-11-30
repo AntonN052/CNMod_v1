@@ -99,6 +99,20 @@ public final class RouteObstacles {
     }
 
     /**
+     * True if one of the {@link #HEADROOM} blocks above this node is an obstacle. Every plan has A and B as nodes,
+     * so a pair whose A or B fails this can never give a clear plan: /cnm auto uses it to skip such a pair before
+     * the expensive planning.
+     */
+    public static boolean headroomBlocked(Pos node, Predicate<Pos> isObstacle) {
+        for (int up = 1; up <= HEADROOM; up++) {
+            if (isObstacle.test(node.offset(0, up, 0))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * The plans with the first obstacle-free one moved to the front (the overlay draws the first plan), or
      * {@code null} if every plan crosses an obstacle.
      */

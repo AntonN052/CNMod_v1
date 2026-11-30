@@ -10,6 +10,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinWorkerThread;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
@@ -55,6 +57,26 @@ public final class AutoRoute {
     }
 
     private static final Executor GAME_THREAD = task -> Minecraft.getInstance().execute(task);
+
+    /**
+     * Where the planning runs. Why not the common pool (the default): the planner uses a parallel stream, which
+     * then takes EVERY core at normal priority for minutes, and the game's render thread has to compete with it
+     * (the player saw heavy lag). This pool has half the cores (at least one) and lowest priority threads, so
+     * the game keeps its share; the search just takes somewhat longer. A parallel stream started from a worker of
+     * this pool stays inside it.
+     */
+    private static final ForkJoinPool PLAN_POOL = new ForkJoinPool(
+            Math.max(1, Runtime.getRuntime().availableProcessors() / 2),
+            pool -> {
+                ForkJoinWorkerThread thread = ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
+                thread.setName("cnm-plan-" + thread.getPoolIndex());
+                thread.setDaemon(true);
+                thread.setPriority(Thread.MIN_PRIORITY);
+                return thread;
+            }, null, false);
+
+    /** Per job: whether the blocks above a node are blocked (the same A and B come up many times). Game thread only. */
+    private static final Map<Pos, Boolean> blockedAbove = new HashMap<>();
 
     /** Print a progress line every this many pairs. */
     private static final int PROGRESS_EVERY = 50;
@@ -330,14 +352,27 @@ public final class AutoRoute {
         List<AutoJobs.Pair> pairs = job.pairs();
         feedback.accept(Component.literal("Auto: " + job.name() + ": B = " + job.mainB() + ", searching " + job.starts().size()
                 + " start blocks (" + pairs.size() + " tries at most) ..."));
+        blockedAbove.clear(); // the world may have loaded more since the last job
         next(feedback, level, job, pairs, 0, new AutoPick(), new AutoPick(), -1, generation);
     }
 
+    /** True if the blocks above A or B are unbreakable (even ignoring unloaded chunks): no plan can be clear, so do not plan. */
+    private static boolean cannotWork(AutoJobs.Pair pair) {
+        return blockedAbove.computeIfAbsent(pair.a(), p -> RouteObstacles.headroomBlocked(p, RouteSearch::isObstacleIgnoringUnloaded))
+                || blockedAbove.computeIfAbsent(pair.b(), p -> RouteObstacles.headroomBlocked(p, RouteSearch::isObstacleIgnoringUnloaded));
+    }
+
     private static void next(Consumer<Component> feedback, ClientLevel level, AutoJobs.Job job, List<AutoJobs.Pair> pairs,
-                             int index, AutoPick strict, AutoPick lenient, int lenientFoundAt, int mine) {
+                             int from, AutoPick strict, AutoPick lenient, int lenientFoundAt, int mine) {
         if (isStale(level, mine)) {
             return;
         }
+        // Pairs that can never work are skipped without planning (a plan takes seconds, this check is instant).
+        int first = from;
+        while (first < pairs.size() && cannotWork(pairs.get(first))) {
+            first++;
+        }
+        final int index = first;
         boolean enough = lenientFoundAt >= 0 && index - lenientFoundAt >= VERIFY_EXTRA;
         if (index >= pairs.size() || enough) {
             finish(feedback, level, job, index, strict, lenient, mine);
@@ -349,7 +384,7 @@ public final class AutoRoute {
 
         AutoJobs.Pair pair = pairs.get(index);
         CompletableFuture
-                .supplyAsync(() -> EtherwarpPlanner.plans(pair.a(), pair.b()))
+                .supplyAsync(() -> EtherwarpPlanner.plans(pair.a(), pair.b()), PLAN_POOL)
                 .thenAcceptAsync(plans -> {
                     if (isStale(level, mine)) {
                         return;
