@@ -186,21 +186,34 @@ public final class EtherwarpPlanner {
 		for (int hop = 1; hop <= exactHops; hop++) {
 			Map<Pos, Node> next = new HashMap<>();
 
+			boolean lastHop = hop == exactHops;
+			int hopsLeft = exactHops - hop + 1;
+
 			for (Node from : layer.values()) {
+				double fromProgress = geometry.progress(from.pos);
+				// A node too far from B to get there in the hops that are left can never lead to a route, so do not
+				// expand it. One hop gains less than MAX_RANGE plus the eye height and a block diagonal along the line;
+				// the extra margin makes the bound safe. The result is the same as without it, only reached sooner.
+				if (geometry.progressOfB - fromProgress > hopsLeft * (MAX_RANGE + 6.0)) {
+					continue;
+				}
 				double ex = from.pos.x() + 0.5;
 				double ey = from.pos.y() + EYE_ABOVE_NODE;
 				double ez = from.pos.z() + 0.5;
-				double fromProgress = geometry.progress(from.pos);
 
 				traverse(ex, ey, ez, dirX, dirY, dirZ, MAX_RANGE, (x, y, z, t) -> {
 					if (t <= 0.0) {
 						return true;
 					}
-					Pos cell = new Pos(x, y, z);
-					if (cell.equals(from.pos)) {
+					if (x == from.pos.x() && y == from.pos.y() && z == from.pos.z()) {
 						// The block being stood on is solid: a ray that reaches it stops there and can go no further.
 						return false;
 					}
+					// On the last hop only B matters (nothing else is read from the last layer), so skip the rest cheaply.
+					if (lastHop && (x != b.x() || y != b.y() || z != b.z())) {
+						return true;
+					}
+					Pos cell = new Pos(x, y, z);
 					double progress = geometry.progress(cell);
 					// Only move forward along the route, and never past B.
 					if (progress < fromProgress + 1.0 || progress > geometry.progressOfB + 0.5) {
